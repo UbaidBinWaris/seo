@@ -1,0 +1,29 @@
+# SEO Studio edge: terminates HTTPS and forwards to the app.
+# On the server, HAProxy owns port 443 and passes TLS through untouched by hostname (SNI), adding a
+# PROXY v2 header with the visitor's real address (see deploy/server-root-setup.sh).
+{
+	auto_https disable_redirects
+	servers :443 {
+		listener_wrappers {
+			proxy_protocol {
+				timeout 5s
+				allow 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+			}
+			tls
+		}
+		# Only TCP 443 is forwarded to this server, so don't advertise HTTP/3 (UDP).
+		protocols h1 h2
+	}
+}
+
+{$SEO_DOMAIN:seo.ubaidbinwaris.com} {
+	tls {
+		issuer acme {
+			# Port 80 belongs to the host's Caddy; certificates are validated over TLS (port 443) instead.
+			disable_http_challenge
+		}
+	}
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:3000
+}

@@ -1,0 +1,16 @@
+# Keep secrets and local state out of the Docker build context.
+.env
+.env.*
+secrets
+*service-account*.json
+
+.git
+node_modules
+.next
+coverage
+*.tsbuildinfo
+npm-debug.log*
+
+.playwright-mcp
+.remember
+.serena

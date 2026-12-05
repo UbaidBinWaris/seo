@@ -69,15 +69,46 @@ curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "https://YOUR-TOOL-ADD
 
 `task` can be `all`, `rank-check` or `ai-visibility`. Each site with tracked keywords or questions gets a background job.
 
-## Running it on a server
+## Deploying to a server
 
-```bash
-npm run build
-npm run db:deploy
-npm start                   # port 3000; use -p to change it
+`deploy/` runs SEO Studio with Docker: PostgreSQL, the app, and a small Caddy "edge" that handles HTTPS. It's set up for the current server, where HAProxy owns port 443 and passes connections through by hostname.
+
+```
+~/seo-studio/app/       the code (replaced on every deploy)
+~/seo-studio/secrets/   one file per secret: folder mode 700, files mode 600
 ```
 
-- Put it behind HTTPS (for example Caddy or nginx). The login cookie is marked secure when the proxy sends `X-Forwarded-Proto: https`.
+**First time**
+
+1. `deploy/deploy.sh` (from your computer): copies the code, creates random secrets on the server, builds and starts the app.
+2. `deploy/push-secret.sh OPENAI_API_KEY`: copies your key from `.env` to the server without printing it.
+3. `sudo bash ~/seo-studio/app/deploy/server-root-setup.sh` (on the server, once): routes the address to the app, redirects http to https, and starts the edge, which gets the HTTPS certificate.
+4. Your login password: `ssh scanova cat seo-studio/secrets/app_password`
+
+**Updates:** run `deploy/deploy.sh` again. The database and certificates are kept.
+
+**Secrets on the server** (`~/seo-studio/secrets/`)
+
+| File | Holds |
+|---|---|
+| `app_password` | Login password (generated; replace it with your own if you like) |
+| `session_secret`, `cron_secret`, `postgres_password` | Generated; you never need to type them |
+| `openai_api_key` | Copied with `push-secret.sh` |
+| `dataforseo_login`, `dataforseo_password`, `pagespeed_api_key` | Optional, also with `push-secret.sh` |
+| `google-service-account.json` | Optional Google key: `scp key.json scanova:seo-studio/secrets/google-service-account.json` |
+
+After changing a secret, restart the app: `ssh scanova 'cd seo-studio/app && docker compose -f deploy/compose.yaml restart app'`.
+
+How they stay private:
+
+- They are never in git, the Docker image, build arguments, or the compose file. The containers read them from the secrets folder at start-up (`deploy/docker-entrypoint.sh`), so `docker inspect` doesn't show them either.
+- `.dockerignore` and `deploy.sh` both filter out `.env`, `secrets/` and service-account files.
+- Only values the app uses are copied to the server.
+- The app and database have no ports on the host. The edge listens on `127.0.0.1` only, behind HAProxy.
+- Logins are limited to 10 wrong passwords per visitor address every 15 minutes.
+
+**Other hosts:** `npm run build && npm run db:deploy && npm start` works anywhere with Node.js and PostgreSQL. Put it behind HTTPS; the login cookie is marked secure when the proxy sends `X-Forwarded-Proto: https`.
+
 - Background jobs (audits, rank checks, AI checks) run inside the Node.js process. Use a long-running server (a VPS, Railway, Render, Docker), not a serverless host that stops the process after each request.
 - The app sends `noindex` headers and a robots.txt that blocks everything, so the dashboard itself never appears in search results.
 

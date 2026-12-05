@@ -6,7 +6,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createSessionToken, safeRedirectPath, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { clientAddress, LoginThrottle } from "@/lib/login-throttle";
 import { fail, ok, type ActionResult } from "@/lib/result";
+
+/** 10 wrong passwords per address per 15 minutes, then that address waits. */
+const throttle = new LoginThrottle();
 
 const LoginSchema = z.object({
   password: z.string().min(1).max(200),
@@ -24,13 +28,23 @@ export async function login(input: z.input<typeof LoginSchema>): Promise<ActionR
   const parsed = LoginSchema.safeParse(input);
   if (!parsed.success) return fail("Enter your password.");
 
+  const requestHeaders = await headers();
+  const address = clientAddress(requestHeaders.get("x-forwarded-for"));
+  const waitMs = throttle.retryAfterMs(address);
+  if (waitMs > 0) {
+    const minutes = Math.ceil(waitMs / 60_000);
+    return fail(`Too many wrong passwords. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`);
+  }
+
   if (!passwordMatches(parsed.data.password, env().APP_PASSWORD)) {
+    throttle.recordFailure(address);
     await new Promise((resolve) => setTimeout(resolve, 800)); // slows down password guessing
     return fail("Wrong password.");
   }
+  throttle.reset(address);
 
   // Secure cookies only work over HTTPS; on plain http://localhost or a LAN address they would never be sent back.
-  const isHttps = (await headers()).get("x-forwarded-proto") === "https";
+  const isHttps = requestHeaders.get("x-forwarded-proto") === "https";
   (await cookies()).set(SESSION_COOKIE, await createSessionToken(), {
     httpOnly: true,
     sameSite: "lax",

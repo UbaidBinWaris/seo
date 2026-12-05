@@ -1,0 +1,106 @@
+# Production stack for SEO Studio. Usage and server layout: README.md, "Deploying to a server".
+#
+#   ~/seo-studio/app/        this repository (replaced on every deploy)
+#   ~/seo-studio/secrets/    one file per secret, folder mode 700, files mode 600 (never in git or the image)
+#
+# Only the edge listens on the host, and only on 127.0.0.1. The app and database have no host ports.
+name: seo-studio
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-env: &app-env
+  POSTGRES_HOST: db
+  POSTGRES_USER: seo
+  POSTGRES_DB: seo
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: seo
+      POSTGRES_DB: seo
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seo -d seo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  migrate:
+    # Built by deploy/server-deploy.sh with `docker build` (the server's buildx is too old for compose build).
+    image: seo-studio-migrate:latest
+    build:
+      context: ..
+      target: migrator
+    environment: *app-env
+    volumes:
+      - ../../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+
+  app:
+    image: seo-studio-app:latest
+    build:
+      context: ..
+      target: runner
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      # Put the Google service-account key at ~/seo-studio/secrets/google-service-account.json to connect Google.
+      GOOGLE_SERVICE_ACCOUNT_FILE: /run/secrets/google-service-account.json
+    volumes:
+      - ../../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SEO_DOMAIN: ${SEO_DOMAIN:-seo.ubaidbinwaris.com}
+    ports:
+      - "127.0.0.1:${SEO_EDGE_PORT:-9444}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+
+secrets:
+  postgres_password:
+    file: ../../secrets/postgres_password
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:
