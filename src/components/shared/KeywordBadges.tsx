@@ -15,14 +15,15 @@ export function IntentBadge({ intent }: { intent: string | null }): JSX.Element 
   return <Badge variant={match.variant}>{match.label}</Badge>;
 }
 
-/** Keyword difficulty 0-100: how hard it is to reach page 1. */
-export function DifficultyBadge({ difficulty }: { difficulty: number | null }): JSX.Element {
-  if (difficulty === null) return <span className="text-muted-foreground">—</span>;
-  const [label, variant]: [string, BadgeVariant] =
-    difficulty < 30 ? ["Easy", "success"] : difficulty < 60 ? ["Medium", "warning"] : ["Hard", "danger"];
+/** Bing search trend, last 4 weeks vs the 4 before. Small changes are noise, so only ±20% or more shows. */
+export function TrendBadge({ trend }: Readonly<{ trend: number | null }>): JSX.Element | null {
+  if (trend === null || Math.abs(trend) < 20) return null;
+  const rising = trend > 0;
   return (
-    <Badge variant={variant}>
-      <span className="tabular-nums">{difficulty}</span> {label}
+    <Badge variant={rising ? "success" : "danger"}>
+      <span aria-hidden>{rising ? "▲" : "▼"}</span>
+      <span className="tabular-nums">{Math.abs(trend)}%</span>
+      <span className="sr-only">{rising ? "more searches than last month" : "fewer searches than last month"}</span>
     </Badge>
   );
 }

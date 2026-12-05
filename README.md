@@ -5,12 +5,13 @@ A private, self-hosted dashboard for your website's SEO, AEO (answer engine opti
 | Section | What it does | Needs |
 |---|---|---|
 | **Overview** | One page with clicks, visits, AI traffic, quick wins, and site health | Google (optional) |
-| **Performance** | Google searches, clicks and rankings; visits by channel; visits from ChatGPT, Perplexity, Gemini and others | Google |
-| **Keywords** | Keyword ideas with volume and difficulty, rank tracking, AI Overview and featured snippet detection, AI topic grouping | DataForSEO, OpenAI |
-| **Competitors** | Finds who you compete with, their top keywords, and the keywords they get that you don't | DataForSEO |
+| **Performance** | Google searches, clicks and rankings; visits by channel; visits from ChatGPT, Perplexity, Gemini and others; pages losing clicks; pages competing for the same search | Google |
+| **Keywords** | Keyword ideas from Google and DuckDuckGo suggestions, Bing search counts and trends, search intent, your real Google position and clicks for each tracked keyword, AI topic grouping | Nothing (Bing key and Google add data; OpenAI for grouping) |
+| **Competitors** | Finds who AI assistants cite or recommend instead of you, reads their pages to see which searches each one targets, and shows the topics you don't cover | OpenAI (a fraction of a cent per scan) |
 | **Site audit** | Crawls up to 50 pages for SEO problems, checks which AI bots robots.txt blocks, sitemap, llms.txt, phone speed | Nothing (PageSpeed key optional) |
 | **Content** | Rewrites a page for Google and AI answers, with title, description, FAQ and FAQ structured data, ready to copy | OpenAI |
 | **AI visibility** | Asks an AI assistant (with live web search) your customers' questions and checks if it mentions or links to you | OpenAI |
+| **IndexNow** (in Settings) | Tells Bing and the other IndexNow search engines the moment your pages change, so they reach Bing, Copilot and ChatGPT search sooner | Nothing |
 
 Nothing is ever published to your site automatically. Drafts are copied and pasted by you.
 
@@ -39,7 +40,7 @@ Open **Setup** in the app. It shows what is connected and has a step-by-step gui
 
 1. **OpenAI API key**: rewrites, topic grouping and AI visibility checks.
 2. **Google service account** (free): Search Console and Google Analytics 4 data. Save the JSON key as `secrets/google-service-account.json` and add the account's email as a user in both Google products.
-3. **DataForSEO** (pay as you go, $50 minimum top-up): keyword data, rankings and competitor research.
+3. **Bing Webmaster Tools API key** (free): monthly search counts and trends for keyword ideas. At bing.com/webmasters, add your site, then Settings → API access → API Key. Set it as `BING_WEBMASTER_API_KEY`.
 4. **PageSpeed Insights key** (optional, free).
 
 After editing `.env`, restart the app.
@@ -53,11 +54,12 @@ After editing `.env`, restart the app.
 
 ## Costs
 
-Every paid request is recorded. **Setup → Spending this month** shows the totals.
+OpenAI is the only paid service, and only the features that use it cost anything. **Setup → OpenAI usage this month** shows what the tool has used.
 
-- Keyword research, rank checks and competitor data: DataForSEO, usually a few cents per request. Each rank check run is capped at 200 keywords.
-- Rewrites and AI checks: your OpenAI account. A rewrite costs a few cents; an AI visibility run costs a few cents per question.
+- Free: keyword ideas (Google and DuckDuckGo suggestions), search counts (Bing Webmaster Tools), rankings and clicks (Search Console), site audits and IndexNow.
+- OpenAI: a rewrite costs a few cents, a competitor scan a fraction of a cent, an AI visibility run a few cents per question.
 - Research results are saved, so reopening them costs nothing.
+- Bing search counts are real but small (Bing sees roughly a tenth of Google's searches): use them to compare keywords. Keyword difficulty and cost per click have no free source, so the tool doesn't show them.
 
 ## Scheduled checks (optional)
 
@@ -67,7 +69,7 @@ Set `CRON_SECRET` in `.env`, then have any scheduler call:
 curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "https://YOUR-TOOL-ADDRESS/api/cron?task=all"
 ```
 
-`task` can be `all`, `rank-check` or `ai-visibility`. Each site with tracked keywords or questions gets a background job.
+`task` can be `all`, `rank-check` or `ai-visibility`. Each site with tracked keywords or questions gets a background job. Rank checks read Search Console, so they only run for sites with a Search Console property set.
 
 ## Deploying to a server
 
@@ -94,7 +96,7 @@ curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "https://YOUR-TOOL-ADD
 | `app_password` | Login password (generated; replace it with your own if you like) |
 | `session_secret`, `cron_secret`, `postgres_password` | Generated; you never need to type them |
 | `openai_api_key` | Copied with `push-secret.sh` |
-| `dataforseo_login`, `dataforseo_password`, `pagespeed_api_key` | Optional, also with `push-secret.sh` |
+| `bing_webmaster_api_key`, `pagespeed_api_key` | Optional, also with `push-secret.sh` |
 | `google-service-account.json` | Optional Google key: `scp key.json scanova:seo-studio/secrets/google-service-account.json` |
 
 After changing a secret, restart the app: `ssh scanova 'cd seo-studio/app && docker compose -f deploy/compose.yaml restart app'`.
@@ -132,8 +134,8 @@ How they stay private:
 src/app/            Pages (one folder per section) and the /api/cron route
 src/actions/        Server actions called by the pages
 src/components/     UI: ui/ primitives, shared/ building blocks, features/ forms and tables
-src/lib/integrations/  OpenAI, Google, DataForSEO, PageSpeed clients
-src/lib/seo/        Pure SEO logic: HTML checks, robots.txt, SERP and AI answer analysis, scoring
+src/lib/integrations/  OpenAI, Google, Bing, IndexNow, search suggestions and PageSpeed clients
+src/lib/seo/        Pure SEO logic: HTML checks, robots.txt, AI answer analysis, intent, keyword gaps, Search Console insights, scoring
 src/lib/tasks/      Background jobs: audit, rank check, AI visibility
 prisma/             Database schema and migrations
 ```

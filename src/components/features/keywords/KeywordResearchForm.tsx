@@ -27,6 +27,7 @@ export function KeywordResearchForm({ siteId, disabled = false }: Readonly<{ sit
       return;
     }
     toast.success(`Found ${result.data.count} keyword ideas`);
+    for (const note of result.data.notes) toast.warning(note);
     router.push(`${pathname}?research=${result.data.researchId}`);
   }
 
@@ -41,7 +42,9 @@ export function KeywordResearchForm({ siteId, disabled = false }: Readonly<{ sit
           Find keywords
         </Button>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Uses DataForSEO: a few cents per search. Results are saved, so reopening them is free.</p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Free: ideas come from Google and DuckDuckGo suggestions, search counts from Bing. Takes about 20 seconds. Results are saved.
+      </p>
     </form>
   );
 }

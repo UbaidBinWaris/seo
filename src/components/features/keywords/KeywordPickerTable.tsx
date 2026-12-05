@@ -5,18 +5,35 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type JSX } from "react";
 import { toast } from "sonner";
 import { saveKeywords } from "@/actions/keywords";
-import { DifficultyBadge, IntentBadge } from "@/components/shared/KeywordBadges";
+import { ExternalLink } from "@/components/shared/ExternalLink";
+import { IntentBadge, TrendBadge } from "@/components/shared/KeywordBadges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import type { KeywordMetrics } from "@/lib/integrations/dataforseo";
 import { scoreKeywordOpportunity } from "@/lib/seo/scoring";
-import { formatNumber } from "@/lib/utils";
+import { formatDecimal, formatNumber } from "@/lib/utils";
 
-export type PickerRow = KeywordMetrics & {
-  position?: number | null;
-  estimatedTraffic?: number | null;
+export type PickerRow = {
+  keyword: string;
+  /** Monthly Bing searches */
+  searchVolume: number | null;
+  intent: string | null;
+  trend?: number | null;
+  /** Google suggests it for the bare topic */
+  popular?: boolean;
+  /** Your Google position (Search Console) */
+  yourPosition?: number | null;
+  /** The competitor page that targets it */
+  url?: string | null;
 };
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
 
 /** Research results with checkboxes: pick keywords and save them for tracking. */
 export function KeywordPickerTable({
@@ -24,14 +41,14 @@ export function KeywordPickerTable({
   rows,
   source,
   savedKeywords,
-  showCompetitorRanking = false,
-}: {
+  showCompetitorPage = false,
+}: Readonly<{
   siteId: string;
   rows: PickerRow[];
   source: "RESEARCH" | "COMPETITOR";
   savedKeywords: string[];
-  showCompetitorRanking?: boolean;
-}): JSX.Element {
+  showCompetitorPage?: boolean;
+}>): JSX.Element {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -40,10 +57,14 @@ export function KeywordPickerTable({
   const scored = useMemo(
     () =>
       rows
-        .map((row) => ({ ...row, score: scoreKeywordOpportunity({ ...row, currentPosition: null }) }))
-        .sort((a, b) => b.score - a.score),
+        .map((row) => ({ ...row, score: scoreKeywordOpportunity({ ...row, currentPosition: row.yourPosition ?? null }) }))
+        .sort((a, b) => b.score - a.score || Number(b.popular ?? false) - Number(a.popular ?? false)),
     [rows],
   );
+  // Columns with nothing in them (no Bing key, no Search Console) are hidden rather than shown as a wall of dashes and zeros.
+  const hasVolumes = rows.some((row) => row.searchVolume !== null);
+  const hasPositions = rows.some((row) => row.yourPosition != null);
+  const hasScores = hasVolumes || hasPositions;
   const selectable = scored.filter((row) => !saved.has(row.keyword.toLowerCase()));
   const allSelected = selectable.length > 0 && selectable.every((row) => selected.has(row.keyword));
 
@@ -63,7 +84,7 @@ export function KeywordPickerTable({
   function save(): void {
     const items = scored
       .filter((row) => selected.has(row.keyword))
-      .map(({ keyword, searchVolume, difficulty, cpc, intent }) => ({ keyword, searchVolume, difficulty, cpc, intent }));
+      .map(({ keyword, searchVolume, intent }) => ({ keyword, searchVolume, intent }));
     startTransition(async () => {
       const result = await saveKeywords(siteId, items, source);
       if (result.error !== null) {
@@ -84,7 +105,9 @@ export function KeywordPickerTable({
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          {selected.size > 0 ? `${selected.size} selected` : `${rows.length} keywords, best opportunities first`}
+          {selected.size > 0
+            ? `${selected.size} selected`
+            : `${rows.length} keywords, ${hasScores ? "best opportunities first" : "most suggested first"}`}
         </p>
         <Button type="button" size="sm" onClick={save} disabled={selected.size === 0 || pending}>
           {pending ? <LoaderCircle aria-hidden className="animate-spin" /> : <Plus aria-hidden />}
@@ -105,12 +128,11 @@ export function KeywordPickerTable({
               />
             </TH>
             <TH>Keyword</TH>
-            <TH className="text-right">Score</TH>
-            <TH className="text-right">Searches / mo</TH>
-            <TH>Difficulty</TH>
+            {hasScores ? <TH className="text-right">Score</TH> : null}
+            {hasVolumes ? <TH className="text-right">Bing searches / mo</TH> : null}
             <TH>Intent</TH>
-            {showCompetitorRanking ? <TH className="text-right">Their position</TH> : null}
-            {showCompetitorRanking ? <TH className="text-right">Their visits / mo</TH> : null}
+            {showCompetitorPage ? <TH>Their page</TH> : null}
+            {!showCompetitorPage && hasPositions ? <TH className="text-right">Your position</TH> : null}
           </TR>
         </THead>
         <TBody>
@@ -133,24 +155,46 @@ export function KeywordPickerTable({
                 <TD className="max-w-xs">
                   <label htmlFor={isSaved ? undefined : checkboxId} className="flex items-center gap-2">
                     <span className="truncate font-medium">{row.keyword}</span>
+                    {row.popular ? <Badge variant="info">Popular</Badge> : null}
                     {isSaved ? <Badge variant="success">Tracked</Badge> : null}
                   </label>
                 </TD>
-                <TD className="text-right tabular-nums">{row.score}</TD>
-                <TD className="text-right tabular-nums">{formatNumber(row.searchVolume)}</TD>
-                <TD>
-                  <DifficultyBadge difficulty={row.difficulty} />
-                </TD>
+                {hasScores ? <TD className="text-right tabular-nums">{row.score}</TD> : null}
+                {hasVolumes ? (
+                  <TD className="text-right">
+                    <span className="inline-flex items-center justify-end gap-2 tabular-nums">
+                      {formatNumber(row.searchVolume)}
+                      <TrendBadge trend={row.trend ?? null} />
+                    </span>
+                  </TD>
+                ) : null}
                 <TD>
                   <IntentBadge intent={row.intent} />
                 </TD>
-                {showCompetitorRanking ? <TD className="text-right tabular-nums">{row.position ?? "—"}</TD> : null}
-                {showCompetitorRanking ? <TD className="text-right tabular-nums">{formatNumber(row.estimatedTraffic)}</TD> : null}
+                {showCompetitorPage ? (
+                  <TD className="max-w-[14rem]">
+                    {row.url ? (
+                      <ExternalLink href={row.url} className="max-w-full">
+                        <span className="truncate">{pathOf(row.url)}</span>
+                      </ExternalLink>
+                    ) : (
+                      "—"
+                    )}
+                  </TD>
+                ) : null}
+                {!showCompetitorPage && hasPositions ? (
+                  <TD className="text-right tabular-nums">{formatDecimal(row.yourPosition)}</TD>
+                ) : null}
               </TR>
             );
           })}
         </TBody>
       </Table>
+      <p className="text-xs text-muted-foreground">
+        <strong className="font-medium">Popular</strong> means Google suggests it as soon as someone types the topic: one of its
+        most-searched forms. Bing counts are real but small (Bing sees roughly a tenth of Google&apos;s searches), so use them to
+        compare keywords, not as Google volume.
+      </p>
     </div>
   );
 }

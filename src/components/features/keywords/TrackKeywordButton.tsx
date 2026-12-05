@@ -32,7 +32,7 @@ export function TrackKeywordButton({
     startTransition(async () => {
       const result = await saveKeywords(
         siteId,
-        [{ keyword, searchVolume: null, difficulty: null, cpc: null, intent: null }],
+        [{ keyword, searchVolume: null, intent: null }],
         "SEARCH_CONSOLE",
       );
       if (result.error !== null) {

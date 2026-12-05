@@ -4,15 +4,22 @@
  * "training" bots only collect data for future models; blocking them is a business choice.
  */
 export const AI_CRAWLERS = [
-  { agent: "Googlebot", owner: "Google Search and AI Overviews", purpose: "search" },
+  { agent: "Googlebot", owner: "Google Search, AI Overviews, and AI Mode", purpose: "search" },
   { agent: "Bingbot", owner: "Bing, Copilot, and ChatGPT search results", purpose: "search" },
   { agent: "OAI-SearchBot", owner: "ChatGPT search", purpose: "search" },
   { agent: "ChatGPT-User", owner: "ChatGPT opening a page for a user", purpose: "search" },
-  { agent: "PerplexityBot", owner: "Perplexity", purpose: "search" },
+  { agent: "PerplexityBot", owner: "Perplexity search", purpose: "search" },
+  { agent: "Perplexity-User", owner: "Perplexity opening a page for a user", purpose: "search" },
   { agent: "Claude-SearchBot", owner: "Claude search", purpose: "search" },
+  { agent: "Claude-User", owner: "Claude opening a page for a user", purpose: "search" },
+  { agent: "Applebot", owner: "Siri and Spotlight suggestions", purpose: "search" },
+  { agent: "DuckAssistBot", owner: "DuckDuckGo AI answers", purpose: "search" },
   { agent: "GPTBot", owner: "OpenAI model training", purpose: "training" },
   { agent: "ClaudeBot", owner: "Anthropic model training", purpose: "training" },
-  { agent: "Google-Extended", owner: "Gemini model training", purpose: "training" },
+  { agent: "Google-Extended", owner: "Gemini model training (doesn't affect Google Search)", purpose: "training" },
+  { agent: "Applebot-Extended", owner: "Apple Intelligence model training", purpose: "training" },
+  { agent: "Meta-ExternalAgent", owner: "Meta AI model training", purpose: "training" },
+  { agent: "CCBot", owner: "Common Crawl, a dataset many AI models train on", purpose: "training" },
 ] as const;
 
 export type CrawlerPurpose = (typeof AI_CRAWLERS)[number]["purpose"];

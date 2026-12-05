@@ -61,12 +61,12 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 
   const integrations = integrationState();
   const sites = await db.site.findMany({
-    select: { id: true, domain: true, _count: { select: { keywords: true, aiPrompts: true } } },
+    select: { id: true, domain: true, gscProperty: true, _count: { select: { keywords: true, aiPrompts: true } } },
   });
 
   const outcomes: Promise<JobOutcome>[] = [];
   for (const site of sites) {
-    if ((task === "all" || task === "rank-check") && integrations.dataforseo && site._count.keywords > 0) {
+    if ((task === "all" || task === "rank-check") && integrations.google && site.gscProperty && site._count.keywords > 0) {
       outcomes.push(start(site, "rank-check", startRankCheck));
     }
     if ((task === "all" || task === "ai-visibility") && integrations.openai && site._count.aiPrompts > 0) {

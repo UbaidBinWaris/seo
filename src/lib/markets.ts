@@ -1,18 +1,18 @@
-/** Countries you can target. locationCode is the Google Ads geo id DataForSEO expects. */
+/** Countries you can target (ISO 3166-1 alpha-2). Google and Bing both take these codes. */
 export const MARKETS = [
-  { country: "US", label: "United States", locationCode: 2840 },
-  { country: "GB", label: "United Kingdom", locationCode: 2826 },
-  { country: "CA", label: "Canada", locationCode: 2124 },
-  { country: "AU", label: "Australia", locationCode: 2036 },
-  { country: "IN", label: "India", locationCode: 2356 },
-  { country: "PK", label: "Pakistan", locationCode: 2586 },
-  { country: "AE", label: "United Arab Emirates", locationCode: 2784 },
-  { country: "SA", label: "Saudi Arabia", locationCode: 2682 },
-  { country: "DE", label: "Germany", locationCode: 2276 },
-  { country: "FR", label: "France", locationCode: 2250 },
-  { country: "ES", label: "Spain", locationCode: 2724 },
-  { country: "NL", label: "Netherlands", locationCode: 2528 },
-  { country: "SG", label: "Singapore", locationCode: 2702 },
+  { country: "US", label: "United States" },
+  { country: "GB", label: "United Kingdom" },
+  { country: "CA", label: "Canada" },
+  { country: "AU", label: "Australia" },
+  { country: "IN", label: "India" },
+  { country: "PK", label: "Pakistan" },
+  { country: "AE", label: "United Arab Emirates" },
+  { country: "SA", label: "Saudi Arabia" },
+  { country: "DE", label: "Germany" },
+  { country: "FR", label: "France" },
+  { country: "ES", label: "Spain" },
+  { country: "NL", label: "Netherlands" },
+  { country: "SG", label: "Singapore" },
 ] as const;
 
 export const LANGUAGES = [
@@ -26,15 +26,11 @@ export const LANGUAGES = [
   { code: "ur", label: "Urdu" },
 ] as const;
 
-export type Market = { locationCode: number; languageCode: string; country: string };
+export type Market = { country: string; languageCode: string };
 
 export function marketFor(site: { country: string; languageCode: string }): Market {
-  const match = MARKETS.find((m) => m.country === site.country);
-  return {
-    locationCode: match?.locationCode ?? 2840,
-    languageCode: site.languageCode,
-    country: match?.country ?? "US",
-  };
+  const known = MARKETS.some((m) => m.country === site.country);
+  return { country: known ? site.country : "US", languageCode: site.languageCode };
 }
 
 export function marketLabel(country: string): string {

@@ -1,10 +1,14 @@
 import type { ComponentProps, JSX } from "react";
 import { cn } from "@/lib/utils";
 
-/** Scrolls horizontally on small screens instead of overflowing the page. */
+/**
+ * Scrolls horizontally on small screens instead of overflowing the page.
+ * `relative` matters: without it, absolutely positioned children (every `sr-only` header) escape the scroll box
+ * and widen the whole page on phones.
+ */
 export function Table({ className, ...props }: ComponentProps<"table">): JSX.Element {
   return (
-    <div className="w-full overflow-x-auto rounded-lg border border-border">
+    <div className="relative w-full overflow-x-auto rounded-lg border border-border">
       <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>
   );

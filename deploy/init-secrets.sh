@@ -37,3 +37,6 @@ create app_password random_password
 if [[ ! -s "$dir/openai_api_key" ]]; then
   echo "missing  openai_api_key   (from your computer: deploy/push-secret.sh OPENAI_API_KEY)"
 fi
+if [[ ! -s "$dir/bing_webmaster_api_key" ]]; then
+  echo "optional bing_webmaster_api_key (free keyword search counts: deploy/push-secret.sh BING_WEBMASTER_API_KEY)"
+fi

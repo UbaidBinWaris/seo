@@ -8,7 +8,7 @@ set -eu
 
 secrets_dir="${SECRETS_DIR:-/run/secrets}"
 
-for name in APP_PASSWORD SESSION_SECRET CRON_SECRET OPENAI_API_KEY DATAFORSEO_LOGIN DATAFORSEO_PASSWORD PAGESPEED_API_KEY POSTGRES_PASSWORD; do
+for name in APP_PASSWORD SESSION_SECRET CRON_SECRET OPENAI_API_KEY BING_WEBMASTER_API_KEY PAGESPEED_API_KEY POSTGRES_PASSWORD; do
   file="$secrets_dir/$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
   [ -e "$file" ] || continue
   if [ ! -r "$file" ]; then

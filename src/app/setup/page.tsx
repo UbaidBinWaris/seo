@@ -9,12 +9,11 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { dataForSeoBalance } from "@/lib/integrations/dataforseo";
 import { googleConnection } from "@/lib/integrations/google";
 import { integrationState } from "@/lib/integrations/status";
 import { usageThisMonth } from "@/lib/integrations/usage";
 import { settle } from "@/lib/result";
-import { formatNumber, formatUsd } from "@/lib/utils";
+import { formatNumber } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Setup" };
 
@@ -106,6 +105,10 @@ function SetupGuides({ cronCommand }: Readonly<{ cronCommand: string }>): JSX.El
             Open it, go to <strong>Keys → Add key → Create new key → JSON</strong>. Save the file as{" "}
             <Code>secrets/google-service-account.json</Code> in the project folder. Keep it private: never commit or share it.
           </li>
+          <li>
+            On the server, copy it to <Code>~/seo-studio/secrets/google-service-account.json</Code> instead, run{" "}
+            <Code>chmod 600</Code> on it, and restart the app.
+          </li>
           <li>Restart the app. The service-account email appears above.</li>
           <li>
             In <ExternalLink href="https://search.google.com/search-console">Search Console</ExternalLink>, open your site →{" "}
@@ -122,16 +125,24 @@ function SetupGuides({ cronCommand }: Readonly<{ cronCommand: string }>): JSX.El
           </li>
         </Guide>
 
-        <Guide title="3. DataForSEO (keywords, rankings, competitors)">
+        <Guide title="3. Bing Webmaster Tools (free keyword search counts)">
           <li>
-            Sign up at <ExternalLink href="https://app.dataforseo.com/register">dataforseo.com</ExternalLink> and add funds.
+            Sign in at <ExternalLink href="https://www.bing.com/webmasters">bing.com/webmasters</ExternalLink> with a Microsoft
+            account and add your site. The quickest way is <strong>Import from Google Search Console</strong>.
           </li>
           <li>
-            Open <strong>API Access</strong> in the dashboard. Copy the API login and the API password (it&apos;s different
-            from your account password).
+            Open <strong>Settings (gear icon) → API access → API Key</strong> and generate a key.
           </li>
           <li>
-            In <Code>.env</Code>, set <Code>DATAFORSEO_LOGIN</Code> and <Code>DATAFORSEO_PASSWORD</Code>, then restart.
+            Running on your computer: set <Code>BING_WEBMASTER_API_KEY</Code> in <Code>.env</Code> and restart.
+          </li>
+          <li>
+            Running on the server: put it in your local <Code>.env</Code>, run{" "}
+            <Code>deploy/push-secret.sh BING_WEBMASTER_API_KEY</Code>, then restart the app as the script tells you.
+          </li>
+          <li>
+            While you&apos;re in Bing Webmaster Tools, also submit your sitemap. Bing&apos;s index feeds Copilot and ChatGPT
+            search, so it matters for AI answers too.
           </li>
         </Guide>
 
@@ -173,16 +184,11 @@ function SetupGuides({ cronCommand }: Readonly<{ cronCommand: string }>): JSX.El
 export default async function SetupPage(): Promise<JSX.Element> {
   const state = integrationState();
   const google = googleConnection();
-  const [usage, balance] = await Promise.all([
-    settle(usageThisMonth(), "setup:usage"),
-    state.dataforseo ? settle(dataForSeoBalance(), "setup:balance") : null,
-  ]);
+  const usage = await settle(usageThisMonth(), "setup:usage");
 
   let googleStatus: Status = "missing";
   if (google.problem) googleStatus = "problem";
   else if (google.connected) googleStatus = "connected";
-  let dataForSeoStatus: Status = state.dataforseo ? "connected" : "missing";
-  if (balance && !balance.ok) dataForSeoStatus = "problem";
   const cronCommand = `curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "https://YOUR-TOOL-ADDRESS/api/cron?task=all"`;
 
   return (
@@ -191,7 +197,7 @@ export default async function SetupPage(): Promise<JSX.Element> {
       <main id="main" className="mx-auto max-w-4xl px-4 py-8 md:px-8">
         <PageHeader
           title="Setup"
-          description="Each service unlocks part of the tool. Add the keys to the .env file in the project folder, then restart the app (stop it and run npm run dev or npm start again)."
+          description="Each service unlocks part of the tool. On your computer, add keys to the .env file and restart. On the server, send each one with deploy/push-secret.sh and restart the app."
         />
 
         <div className="space-y-6">
@@ -221,14 +227,17 @@ export default async function SetupPage(): Promise<JSX.Element> {
                   ) : null}
                 </Integration>
                 <Integration
-                  name="DataForSEO"
-                  status={dataForSeoStatus}
-                  unlocks="Keyword ideas with search volumes, ranking checks with AI Overview detection, and competitor research."
-                  cost="Pay as you go, $50 minimum top-up that doesn't expire. Most searches cost a few cents."
-                >
-                  {balance?.ok && balance.value !== null ? <p className="text-sm">Balance: {formatUsd(balance.value)}</p> : null}
-                  {balance && !balance.ok ? <p className="text-sm text-danger">{balance.error}</p> : null}
-                </Integration>
+                  name="Google and DuckDuckGo suggestions"
+                  status="connected"
+                  unlocks="Keyword ideas: the searches people really type in your country, straight from the search box."
+                  cost="Free. Nothing to set up."
+                />
+                <Integration
+                  name="Bing Webmaster Tools"
+                  status={state.bing ? "connected" : "missing"}
+                  unlocks="Monthly search counts and trends for keyword ideas and competitor topics, plus related searches."
+                  cost="Free with a Microsoft account. Counts are Bing's, roughly a tenth of Google's: good for comparing keywords."
+                />
                 <Integration
                   name="PageSpeed Insights key"
                   status={state.pagespeedKey ? "connected" : "missing"}
@@ -239,22 +248,20 @@ export default async function SetupPage(): Promise<JSX.Element> {
                   name="Scheduled checks"
                   status={state.cron ? "connected" : "missing"}
                   unlocks="Checks rankings and AI visibility automatically, for example every Monday."
-                  cost="Optional. Uses the same paid services as running the checks by hand."
+                  cost="Optional. Rankings are free; AI visibility checks use OpenAI, as when you run them by hand."
                 />
               </ul>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader title="Spending this month" description="Recorded by this tool. Your provider dashboards have the final numbers." />
+            <CardHeader
+              title="OpenAI usage this month"
+              description="The only paid service the tool uses. Everything else is free. Recorded by this tool; platform.openai.com/usage has the final cost."
+            />
             <CardContent>
               {usage.ok ? (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <StatCard
-                    label="DataForSEO"
-                    value={formatUsd(usage.value.dataforseoUsd)}
-                    hint={`${formatNumber(usage.value.dataforseoCalls)} requests`}
-                  />
                   <StatCard
                     label="OpenAI tokens"
                     value={formatNumber(usage.value.openaiInputTokens + usage.value.openaiOutputTokens, { compact: true })}

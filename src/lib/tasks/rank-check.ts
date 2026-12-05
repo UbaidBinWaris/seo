@@ -1,48 +1,63 @@
 import "server-only";
+import { getRankingsByQuery } from "@/lib/analytics";
 import { db } from "@/lib/db";
 import { UserFacingError } from "@/lib/errors";
-import { checkSerp } from "@/lib/integrations/dataforseo";
+import { integrationState } from "@/lib/integrations/status";
 import { startJob } from "@/lib/jobs";
+import { lookUpVolumes } from "@/lib/keyword-research";
 import { marketFor } from "@/lib/markets";
-import { toErrorMessage } from "@/lib/result";
-import { mapWithConcurrency } from "@/lib/utils";
 
-/** Upper bound per run so one click can't spend more than ~$1.20 at live SERP prices. */
-export const RANK_CHECK_LIMIT = 200;
-
+/**
+ * Rankings from Search Console: your real average Google position, clicks, and impressions for each
+ * tracked keyword over the last 7 days of data. Free and unlimited, but it only knows searches where
+ * Google showed your site at least once; a keyword you don't rank for at all comes back empty.
+ * Keywords still missing a search count get one from Bing on the way.
+ */
 export async function startRankCheck(siteId: string): Promise<string> {
   const site = await db.site.findUnique({
     where: { id: siteId },
-    include: {
-      keywords: {
-        select: { id: true, keyword: true },
-        orderBy: { searchVolume: { sort: "desc", nulls: "last" } },
-        take: RANK_CHECK_LIMIT,
-      },
-    },
+    include: { keywords: { select: { id: true, keyword: true, searchVolume: true } } },
   });
   if (!site) throw new UserFacingError("Site not found.");
+  if (!integrationState().google) throw new UserFacingError("Connect Google first (see Setup). Rankings come from Search Console.");
+  if (!site.gscProperty) throw new UserFacingError("Pick this site's Search Console property in Settings first.");
   if (site.keywords.length === 0) throw new UserFacingError("Save some keywords first, then check rankings.");
 
-  const market = marketFor(site);
+  const property = site.gscProperty;
   const keywords = site.keywords;
+  const market = marketFor(site);
 
   return startJob({ siteId, type: "RANK_CHECK", total: keywords.length }, async ({ jobId, setProgress }) => {
-    const stats = { done: 0, failed: 0, lastError: null as string | null };
-    await mapWithConcurrency(keywords, 3, async (keyword) => {
-      try {
-        const check = await checkSerp(keyword.keyword, site.domain, market);
-        await db.rankCheck.create({ data: { keywordId: keyword.id, jobId, ...check } });
-      } catch (err) {
-        stats.failed += 1;
-        stats.lastError = toErrorMessage(err, "rank-check");
-      }
-      stats.done += 1;
-      await setProgress(stats.done);
+    const rankings = await getRankingsByQuery(property, 7);
+    await db.rankCheck.createMany({
+      data: keywords.map((keyword) => {
+        const found = rankings.get(keyword.keyword.toLowerCase());
+        return {
+          keywordId: keyword.id,
+          jobId,
+          position: found ? Math.round(found.position * 10) / 10 : null,
+          url: found?.page ?? null,
+          clicks: found?.clicks ?? 0,
+          impressions: found?.impressions ?? 0,
+        };
+      }),
     });
-    if (stats.failed === keywords.length) {
-      throw new UserFacingError(stats.lastError ?? "Every ranking check failed.");
-    }
-    return { checked: stats.done - stats.failed, failed: stats.failed, lastError: stats.lastError };
+    await setProgress(keywords.length);
+
+    const missing = keywords.filter((k) => k.searchVolume === null);
+    const lookup = await lookUpVolumes(missing.map((k) => k.keyword), market);
+    await db.$transaction(
+      missing.flatMap((k) => {
+        const monthly = lookup.volumes.get(k.keyword)?.monthly;
+        return monthly === undefined || monthly === null ? [] : [db.keyword.update({ where: { id: k.id }, data: { searchVolume: monthly } })];
+      }),
+    );
+
+    return {
+      checked: keywords.length,
+      shownOnGoogle: keywords.filter((k) => rankings.has(k.keyword.toLowerCase())).length,
+      searchCountsAdded: lookup.volumes.size,
+      searchCountError: lookup.error,
+    };
   });
 }

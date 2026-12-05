@@ -34,13 +34,13 @@ export const KeywordSeedSchema = z.object({
 });
 export type KeywordSeedValues = z.infer<typeof KeywordSeedSchema>;
 
+/** What gets saved when you track a keyword. searchVolume = monthly Bing searches. */
 export const KeywordMetricsSchema = z.object({
   keyword: z.string().trim().min(1).max(200),
-  searchVolume: z.number().int().nullable(),
-  difficulty: z.number().int().nullable(),
-  cpc: z.number().nullable(),
+  searchVolume: z.number().int().nonnegative().nullable(),
   intent: z.string().max(40).nullable(),
 });
+export type KeywordMetrics = z.infer<typeof KeywordMetricsSchema>;
 
 const optionalUrl = z
   .string()

@@ -1,12 +1,12 @@
-import type { Competitor, ResearchQuery } from "@prisma/client";
-import { Plus, RefreshCw, Swords, Trash2, UsersRound } from "lucide-react";
+import type { Competitor, ResearchQuery, Site } from "@prisma/client";
+import { Plus, RefreshCw, ScanSearch, Swords, Trash2, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { JSX } from "react";
-import { findCompetitors, loadCompetitorKeywords, loadKeywordGap } from "@/actions/competitors";
+import { findCompetitors, scanCompetitor } from "@/actions/competitors";
 import { addCompetitor, removeCompetitor } from "@/actions/sites";
 import { InlineAddForm } from "@/components/features/forms/InlineAddForm";
-import { KeywordPickerTable, type PickerRow } from "@/components/features/keywords/KeywordPickerTable";
+import { KeywordPickerTable } from "@/components/features/keywords/KeywordPickerTable";
 import { ActionButton, ConfirmActionButton } from "@/components/shared/ActionButton";
 import { Callout, IntegrationNotice } from "@/components/shared/Callout";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -15,43 +15,19 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { SegmentedLinks } from "@/components/shared/SegmentedLinks";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { getTopQueries } from "@/lib/analytics";
+import { SCAN_PAGE_LIMIT } from "@/lib/competitor-research";
 import { db } from "@/lib/db";
 import { integrationState } from "@/lib/integrations/status";
-import { CompetitorSuggestionsSchema, DomainKeywordsResultSchema, KeywordGapResultSchema } from "@/lib/research";
+import { CompetitorScanResultSchema, CompetitorSuggestionsSchema, type CompetitorSuggestion } from "@/lib/research";
+import { settle } from "@/lib/result";
+import { findKeywordGaps } from "@/lib/seo/gap";
 import { getSite } from "@/lib/sites";
-import { cn, formatDate, formatDecimal, formatNumber } from "@/lib/utils";
+import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Competitors" };
 
-type View = "keywords" | "gap";
-
-const VIEW_COPY: Record<View, { kind: string; empty: string; load: string }> = {
-  keywords: {
-    kind: "competitor_keywords",
-    empty: "Load the keywords that bring this competitor the most Google traffic.",
-    load: "Load their keywords",
-  },
-  gap: {
-    kind: "keyword_gap",
-    empty: "Find keywords this competitor ranks for on page 1 where you're missing or far behind.",
-    load: "Find keyword gap",
-  },
-};
-
-type CompetitorData = { rows: PickerRow[] | null; summary: string | null; parseFailed: boolean };
-
-/** Reads a saved competitor research result back into table rows. */
-function readCompetitorData(view: View, research: ResearchQuery | null): CompetitorData {
-  if (!research) return { rows: null, summary: null, parseFailed: false };
-  if (view === "gap") {
-    const parsed = KeywordGapResultSchema.safeParse(research.results);
-    return parsed.success ? { rows: parsed.data, summary: null, parseFailed: false } : { rows: null, summary: null, parseFailed: true };
-  }
-  const parsed = DomainKeywordsResultSchema.safeParse(research.results);
-  if (!parsed.success) return { rows: null, summary: null, parseFailed: true };
-  const summary = `Ranks for about ${formatNumber(parsed.data.totalKeywords)} keywords, roughly ${formatNumber(parsed.data.estimatedTraffic)} visits a month from Google.`;
-  return { rows: parsed.data.keywords, summary, parseFailed: false };
-}
+type View = "topics" | "gap";
 
 export default async function CompetitorsPage({
   params,
@@ -63,7 +39,7 @@ export default async function CompetitorsPage({
   const [{ siteId }, query] = await Promise.all([params, searchParams]);
   const site = await getSite(siteId);
   const integrations = integrationState();
-  const view: View = query.view === "gap" ? "gap" : "keywords";
+  const view: View = query.view === "gap" ? "gap" : "topics";
 
   const [competitors, discovery, savedKeywords] = await Promise.all([
     db.competitor.findMany({ where: { siteId }, orderBy: { createdAt: "asc" } }),
@@ -77,12 +53,12 @@ export default async function CompetitorsPage({
     <>
       <PageHeader
         title="Competitors"
-        description="See which sites compete with you on Google, what they rank for, and which keywords they get that you don't."
+        description="See who AI assistants recommend instead of you, which searches their pages target, and which of those you don't cover yet."
       />
 
-      {integrations.dataforseo ? null : (
+      {integrations.openai ? null : (
         <div className="mb-6">
-          <IntegrationNotice service="DataForSEO">Competitor keywords and traffic estimates come from DataForSEO.</IntegrationNotice>
+          <IntegrationNotice service="OpenAI">Finding competitors and reading their pages uses the AI.</IntegrationNotice>
         </div>
       )}
 
@@ -90,27 +66,27 @@ export default async function CompetitorsPage({
         <CompetitorList siteId={siteId} competitors={competitors} selectedId={selected?.id ?? null} view={view} />
         <SuggestionsCard
           siteId={siteId}
-          domain={site.domain}
           discovery={discovery}
           added={new Set(competitors.map((c) => c.domain))}
-          canSearch={integrations.dataforseo}
+          canSearch={integrations.openai}
         />
       </div>
 
       <Card className="mt-6">
         {selected ? (
           <CompetitorDetail
-            siteId={siteId}
+            site={site}
             competitor={selected}
             view={view}
             savedKeywords={savedKeywords.map((k) => k.keyword)}
-            canLoad={integrations.dataforseo}
+            canScan={integrations.openai}
+            canUseSearchConsole={integrations.google}
           />
         ) : (
           <EmptyState
             icon={UsersRound}
             title="Add a competitor to compare"
-            description="Once you add one, you'll see the keywords bringing them traffic and the ones you're missing."
+            description="Once you add one, you can read their site to see which searches they target and which ones you're missing."
           />
         )}
       </Card>
@@ -176,24 +152,29 @@ function CompetitorList({
   );
 }
 
+function suggestionDetail(s: CompetitorSuggestion): string {
+  if (s.source === "ai_search") return "Named by ChatGPT as a competitor";
+  const questions = s.prompts === 1 ? "1 of your questions" : `${s.prompts} of your questions`;
+  return `Cited ${formatNumber(s.citations)} times in AI answers to ${questions}`;
+}
+
 function SuggestionsCard({
   siteId,
-  domain,
   discovery,
   added,
   canSearch,
-}: Readonly<{ siteId: string; domain: string; discovery: ResearchQuery | null; added: Set<string>; canSearch: boolean }>): JSX.Element {
+}: Readonly<{ siteId: string; discovery: ResearchQuery | null; added: Set<string>; canSearch: boolean }>): JSX.Element {
   const parsed = discovery ? CompetitorSuggestionsSchema.safeParse(discovery.results) : null;
-  const suggestions = parsed?.success ? parsed.data.slice(0, 12) : [];
+  const suggestions = parsed?.success ? parsed.data : [];
   const description = discovery
-    ? `Sites ranking for the same searches as ${domain}, found ${formatDate(discovery.createdAt)}. Skip giants like Wikipedia or Amazon.`
-    : `Find the sites that rank for the same searches as ${domain}.`;
+    ? `Sites ChatGPT cites or recommends for your market, found ${formatDate(discovery.createdAt)}.`
+    : "Find the sites ChatGPT cites and recommends instead of you. Run AI visibility checks first for the best suggestions.";
 
   let body: JSX.Element;
   if (parsed && !parsed.success) {
     body = <Callout tone="danger">Couldn&apos;t read the saved suggestions. Refresh them.</Callout>;
   } else if (suggestions.length === 0) {
-    body = <p className="text-sm text-muted-foreground">{discovery ? "No overlapping sites found." : "No suggestions yet."}</p>;
+    body = <p className="text-sm text-muted-foreground">{discovery ? "No competing sites found." : "No suggestions yet."}</p>;
   } else {
     body = (
       <ul className="divide-y divide-border">
@@ -201,9 +182,7 @@ function SuggestionsCard({
           <li key={s.domain} className="flex items-center justify-between gap-4 py-2 text-sm">
             <div className="min-w-0">
               <p className="truncate font-medium">{s.domain}</p>
-              <p className="text-xs text-muted-foreground">
-                {formatNumber(s.sharedKeywords)} shared keywords · avg. position {formatDecimal(s.avgPosition)}
-              </p>
+              <p className="text-xs text-muted-foreground">{suggestionDetail(s)}</p>
             </div>
             {added.has(s.domain) ? (
               <Badge variant="success">Added</Badge>
@@ -248,22 +227,55 @@ function SuggestionsCard({
   );
 }
 
+/** Everything that shows you already cover a topic: tracked keywords, searches you rank for, and your page titles. */
+async function yourCoverage(site: Site, savedKeywords: string[], canUseSearchConsole: boolean): Promise<{ phrases: string[]; sources: string[] }> {
+  const [queries, audit] = await Promise.all([
+    canUseSearchConsole && site.gscProperty ? settle(getTopQueries(site.gscProperty, 90, 25_000), "competitors:gsc") : null,
+    db.job.findFirst({
+      where: { siteId: site.id, type: "AUDIT", status: "SUCCEEDED" },
+      orderBy: { createdAt: "desc" },
+      select: { auditPages: { select: { title: true } } },
+    }),
+  ]);
+  const ranked = queries?.ok ? queries.value.filter((q) => q.position <= 20).map((q) => q.query) : [];
+  const titles = audit?.auditPages.flatMap((p) => (p.title ? [p.title] : [])) ?? [];
+  const sources = [
+    savedKeywords.length > 0 ? "your tracked keywords" : null,
+    ranked.length > 0 ? "searches you rank in the top 20 for" : null,
+    titles.length > 0 ? "your page titles from the last audit" : null,
+  ].filter((s): s is string => s !== null);
+  return { phrases: [...savedKeywords, ...ranked, ...titles], sources };
+}
+
 async function CompetitorDetail({
-  siteId,
+  site,
   competitor,
   view,
   savedKeywords,
-  canLoad,
-}: Readonly<{ siteId: string; competitor: Competitor; view: View; savedKeywords: string[]; canLoad: boolean }>): Promise<JSX.Element> {
-  const copy = VIEW_COPY[view];
+  canScan,
+  canUseSearchConsole,
+}: Readonly<{
+  site: Site;
+  competitor: Competitor;
+  view: View;
+  savedKeywords: string[];
+  canScan: boolean;
+  canUseSearchConsole: boolean;
+}>): Promise<JSX.Element> {
   const research = await db.researchQuery.findFirst({
-    where: { siteId, kind: copy.kind, input: competitor.domain },
+    where: { siteId: site.id, kind: "competitor_keywords", input: competitor.domain },
     orderBy: { createdAt: "desc" },
   });
-  const data = readCompetitorData(view, research);
-  const loadAction = view === "gap" ? loadKeywordGap.bind(null, siteId, competitor.id) : loadCompetitorKeywords.bind(null, siteId, competitor.id);
-  const base = `/sites/${siteId}/competitors?competitor=${competitor.id}`;
-  const description = research ? [data.summary, `Data from ${formatDate(research.createdAt)}.`].filter(Boolean).join(" ") : copy.empty;
+  const parsed = research ? CompetitorScanResultSchema.safeParse(research.results) : null;
+  const scan = parsed?.success ? parsed.data : null;
+  const coverage = scan && view === "gap" ? await yourCoverage(site, savedKeywords, canUseSearchConsole) : null;
+  const rows = scan ? (coverage ? findKeywordGaps(scan.keywords, coverage.phrases) : scan.keywords) : null;
+  const base = `/sites/${site.id}/competitors?competitor=${competitor.id}`;
+
+  let description = `Read up to ${SCAN_PAGE_LIMIT} of their pages to see which searches each one targets.`;
+  if (scan && research) {
+    description = `${formatNumber(scan.keywords.length)} searches found on ${formatNumber(scan.pagesScanned)} pages, scanned ${formatDate(research.createdAt)}.`;
+  }
 
   return (
     <>
@@ -274,13 +286,13 @@ async function CompetitorDetail({
           <ActionButton
             variant={research ? "outline" : "default"}
             size="sm"
-            action={loadAction}
-            successMessage="Competitor data loaded"
-            pendingLabel="Loading…"
-            disabled={!canLoad}
+            action={scanCompetitor.bind(null, site.id, competitor.id)}
+            successMessage="Competitor scanned"
+            pendingLabel="Reading their pages…"
+            disabled={!canScan}
           >
-            <RefreshCw aria-hidden />
-            {research ? "Refresh data" : copy.load}
+            {research ? <RefreshCw aria-hidden /> : <ScanSearch aria-hidden />}
+            {research ? "Scan again" : "Scan their site"}
           </ActionButton>
         }
       />
@@ -288,21 +300,28 @@ async function CompetitorDetail({
         <SegmentedLinks
           label="Competitor view"
           options={[
-            { href: `${base}&view=keywords`, label: "Their top keywords", active: view === "keywords" },
-            { href: `${base}&view=gap`, label: "Keywords you're missing", active: view === "gap" },
+            { href: `${base}&view=topics`, label: "Their topics", active: view === "topics" },
+            { href: `${base}&view=gap`, label: "Topics you're missing", active: view === "gap" },
           ]}
         />
-        {data.parseFailed ? <Callout tone="danger">Couldn&apos;t read the saved data. Refresh it.</Callout> : null}
-        {data.rows ? (
-          <KeywordPickerTable siteId={siteId} rows={data.rows} source="COMPETITOR" savedKeywords={savedKeywords} showCompetitorRanking />
+        {parsed && !parsed.success ? <Callout tone="danger">Couldn&apos;t read the saved scan. Scan again.</Callout> : null}
+        {coverage && scan && rows ? (
+          <p className="max-w-prose text-sm text-muted-foreground">
+            {formatNumber(rows.length)} of their {formatNumber(scan.keywords.length)} searches aren&apos;t covered by{" "}
+            {coverage.sources.length > 0 ? coverage.sources.join(", ") : "anything yet"}.
+            {coverage.sources.length < 3 ? " Track keywords, run a site audit, and link Search Console for a fuller comparison." : null}
+          </p>
+        ) : null}
+        {rows ? (
+          <KeywordPickerTable siteId={site.id} rows={rows} source="COMPETITOR" savedKeywords={savedKeywords} showCompetitorPage />
         ) : null}
         {research ? null : (
           <p className="text-sm text-muted-foreground">
-            Nothing loaded yet. Each load is a paid DataForSEO request, and the result is saved so you can come back to it for free.
+            Nothing scanned yet. A scan takes about a minute and costs a fraction of a cent in OpenAI usage. It&apos;s saved, so you can come back to it.
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          Traffic numbers are estimates from ranking positions. Nobody can see a competitor&apos;s real analytics. Visit{" "}
+          Searches are what the AI reads their pages as targeting; counts are Bing&apos;s. Nobody can see a competitor&apos;s real traffic. Visit{" "}
           <ExternalLink href={`https://${competitor.domain}`}>{competitor.domain}</ExternalLink> to see their pages.
         </p>
       </CardContent>

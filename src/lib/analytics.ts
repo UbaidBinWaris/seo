@@ -1,5 +1,6 @@
 import "server-only";
 import { runGa4Report, searchAnalytics, type GscRow } from "@/lib/integrations/google";
+import type { QueryPageRow } from "@/lib/seo/insights";
 import type { SearchRow } from "@/lib/seo/opportunities";
 import { addDays, isoDate } from "@/lib/utils";
 
@@ -67,6 +68,63 @@ export async function getTopPages(property: string, days: number, limit = 25): P
     clicks: row.clicks,
     impressions: row.impressions,
     ctr: row.ctr,
+    position: row.position,
+  }));
+}
+
+export type QueryRanking = { position: number; clicks: number; impressions: number; page: string | null };
+
+/**
+ * Per search: your average position, clicks and impressions, plus the page Google showed most.
+ * Used as free rank tracking. Keys are lowercase queries.
+ */
+export async function getRankingsByQuery(property: string, days: number): Promise<Map<string, QueryRanking>> {
+  const window = searchWindows(days).current;
+  const [byQuery, byQueryPage] = await Promise.all([
+    searchAnalytics(property, { ...window, dimensions: ["query"], rowLimit: 25_000 }),
+    searchAnalytics(property, { ...window, dimensions: ["query", "page"], rowLimit: 25_000 }),
+  ]);
+  const bestPage = new Map<string, GscRow>();
+  for (const row of byQueryPage) {
+    const query = (row.keys[0] ?? "").toLowerCase();
+    const current = bestPage.get(query);
+    if (!current || row.clicks > current.clicks || (row.clicks === current.clicks && row.impressions > current.impressions)) {
+      bestPage.set(query, row);
+    }
+  }
+  const rankings = new Map<string, QueryRanking>();
+  for (const row of byQuery) {
+    const query = (row.keys[0] ?? "").toLowerCase();
+    rankings.set(query, {
+      position: row.position,
+      clicks: row.clicks,
+      impressions: row.impressions,
+      page: bestPage.get(query)?.keys[1] ?? null,
+    });
+  }
+  return rankings;
+}
+
+/** Clicks per page in this period and the one before, for spotting pages that are losing traffic. */
+export async function getPagesOverTime(property: string, days: number): Promise<{ current: PageRow[]; previous: PageRow[] }> {
+  const windows = searchWindows(days);
+  const toRows = (rows: GscRow[]): PageRow[] =>
+    rows.map((row) => ({ page: row.keys[0] ?? "", clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position }));
+  const [current, previous] = await Promise.all([
+    searchAnalytics(property, { ...windows.current, dimensions: ["page"], rowLimit: 5000 }),
+    searchAnalytics(property, { ...windows.previous, dimensions: ["page"], rowLimit: 5000 }),
+  ]);
+  return { current: toRows(current), previous: toRows(previous) };
+}
+
+/** Every search × page pair, for finding pages that compete with each other. */
+export async function getQueryPageRows(property: string, days: number): Promise<QueryPageRow[]> {
+  const rows = await searchAnalytics(property, { ...searchWindows(days).current, dimensions: ["query", "page"], rowLimit: 25_000 });
+  return rows.map((row) => ({
+    query: row.keys[0] ?? "",
+    page: row.keys[1] ?? "",
+    clicks: row.clicks,
+    impressions: row.impressions,
     position: row.position,
   }));
 }

@@ -1,5 +1,5 @@
 import type { AuditPage } from "@prisma/client";
-import { CircleAlert, CircleCheck, CircleX, ScanSearch } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, ScanSearch } from "lucide-react";
 import type { Metadata } from "next";
 import type { JSX } from "react";
 import { runAudit } from "@/actions/audit";
@@ -329,17 +329,27 @@ function CrawlerAccessCard({ meta }: Readonly<{ meta: AuditMeta }>): JSX.Element
   );
 }
 
-function FileStatus({ found, name, why }: Readonly<{ found: boolean; name: string; why: string }>): JSX.Element {
+function FileStatusIcon({ found, optional }: Readonly<{ found: boolean; optional: boolean }>): JSX.Element {
+  if (found) return <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />;
+  if (optional) return <CircleDashed aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />;
+  return <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />;
+}
+
+function FileStatus({
+  found,
+  name,
+  why,
+  optional = false,
+}: Readonly<{ found: boolean; name: string; why: string; optional?: boolean }>): JSX.Element {
+  let state = "missing";
+  if (found) state = "found";
+  else if (optional) state = "not added (optional)";
   return (
     <li className="flex items-start gap-3">
-      {found ? (
-        <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
-      ) : (
-        <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-      )}
+      <FileStatusIcon found={found} optional={optional} />
       <div>
         <p className="font-medium">
-          {name} <span className="font-normal text-muted-foreground">{found ? "found" : "missing"}</span>
+          {name} <span className="font-normal text-muted-foreground">{state}</span>
         </p>
         <p className="text-muted-foreground">{why}</p>
       </div>
@@ -358,7 +368,8 @@ function SiteFilesCard({ meta }: Readonly<{ meta: AuditMeta }>): JSX.Element {
           <FileStatus
             found={meta.llmsTxtFound}
             name="llms.txt"
-            why="A short guide to your site for AI assistants. Optional and new; few engines use it yet."
+            optional
+            why="A Markdown summary of your site for AI tools. No major AI search engine has said it reads one, so it won't move rankings or citations. Add it only if it's quick."
           />
         </ul>
       </CardContent>

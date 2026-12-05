@@ -17,8 +17,7 @@ const EnvSchema = z.object({
   OPENAI_WRITER_MODEL: stringWithDefault("gpt-5"),
   GOOGLE_SERVICE_ACCOUNT_FILE: optionalString,
   GOOGLE_SERVICE_ACCOUNT_JSON: optionalString,
-  DATAFORSEO_LOGIN: optionalString,
-  DATAFORSEO_PASSWORD: optionalString,
+  BING_WEBMASTER_API_KEY: optionalString,
   PAGESPEED_API_KEY: optionalString,
 });
 

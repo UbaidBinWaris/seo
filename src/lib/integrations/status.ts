@@ -5,7 +5,7 @@ import { googleConnection } from "@/lib/integrations/google";
 export type IntegrationState = {
   openai: boolean;
   google: boolean;
-  dataforseo: boolean;
+  bing: boolean;
   pagespeedKey: boolean;
   cron: boolean;
 };
@@ -15,7 +15,7 @@ export function integrationState(): IntegrationState {
   return {
     openai: Boolean(config.OPENAI_API_KEY),
     google: googleConnection().connected,
-    dataforseo: Boolean(config.DATAFORSEO_LOGIN && config.DATAFORSEO_PASSWORD),
+    bing: Boolean(config.BING_WEBMASTER_API_KEY),
     pagespeedKey: Boolean(config.PAGESPEED_API_KEY),
     cron: Boolean(config.CRON_SECRET),
   };

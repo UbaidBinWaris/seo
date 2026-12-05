@@ -44,13 +44,15 @@ model Site {
   brandAliases  String[] @default([])
   /// One or two sentences on what the business does and for whom. Fed to AI prompts.
   description   String?
-  /// ISO 3166-1 alpha-2 market, e.g. "US". Maps to DataForSEO location codes.
+  /// ISO 3166-1 alpha-2 market, e.g. "US". Sent to Google and Bing as the search country.
   country       String   @default("US")
   languageCode  String   @default("en")
   /// Search Console property, e.g. "sc-domain:example.com" or "https://example.com/"
   gscProperty   String?
   /// GA4 numeric property id, e.g. "123456789"
   ga4PropertyId String?
+  /// IndexNow key (32 hex chars). The site must serve it at https://<domain>/<key>.txt
+  indexNowKey   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -78,10 +80,8 @@ model Keyword {
   id           String        @id @default(cuid())
   siteId       String
   keyword      String
+  /// Monthly searches on Bing (Bing Webmaster Tools). Google volume isn't available for free.
   searchVolume Int?
-  /// 0-100, DataForSEO keyword difficulty
-  difficulty   Int?
-  cpc          Float?
   /// informational | navigational | commercial | transactional
   intent       String?
   /// Topic group assigned by AI clustering
@@ -96,19 +96,18 @@ model Keyword {
   @@unique([siteId, keyword])
 }
 
-/// One Google check of one keyword: classic position plus answer-engine features.
+/// One reading of a keyword's Google performance from Search Console (last 7 days of data).
 model RankCheck {
-  id                  String   @id @default(cuid())
-  keywordId           String
-  jobId               String?
-  /// null = not found within the checked depth
-  position            Int?
-  url                 String?
-  hasAiOverview       Boolean  @default(false)
-  citedInAiOverview   Boolean  @default(false)
-  hasFeaturedSnippet  Boolean  @default(false)
-  ownsFeaturedSnippet Boolean  @default(false)
-  checkedAt           DateTime @default(now())
+  id          String   @id @default(cuid())
+  keywordId   String
+  jobId       String?
+  /// Average Google position. null = your site wasn't shown for this search in the period.
+  position    Float?
+  /// The page of yours Google showed most for it
+  url         String?
+  clicks      Int      @default(0)
+  impressions Int      @default(0)
+  checkedAt   DateTime @default(now())
 
   keyword Keyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
   job     Job?    @relation(fields: [jobId], references: [id], onDelete: SetNull)
@@ -220,7 +219,7 @@ model AiCheck {
   @@index([promptId, checkedAt])
 }
 
-/// Cached paid research results so the same lookup is never paid for twice by accident.
+/// Saved research results, so reopening one is instant and doesn't hit the free APIs' limits again.
 model ResearchQuery {
   id        String   @id @default(cuid())
   siteId    String

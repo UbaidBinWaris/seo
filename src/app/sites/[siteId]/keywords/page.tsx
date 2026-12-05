@@ -1,4 +1,4 @@
-import { Bot, KeyRound, Network, RefreshCw, Sparkles, Star, Trash2 } from "lucide-react";
+import { KeyRound, Network, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { JSX } from "react";
@@ -10,10 +10,9 @@ import { ActionButton, ConfirmActionButton } from "@/components/shared/ActionBut
 import { Callout, IntegrationNotice } from "@/components/shared/Callout";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { JobProgress } from "@/components/shared/JobProgress";
-import { DifficultyBadge, IntentBadge } from "@/components/shared/KeywordBadges";
+import { IntentBadge } from "@/components/shared/KeywordBadges";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PositionCell } from "@/components/shared/PositionCell";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { db } from "@/lib/db";
@@ -23,28 +22,47 @@ import { marketLabel } from "@/lib/markets";
 import { KeywordIdeasResultSchema } from "@/lib/research";
 import { scoreKeywordOpportunity } from "@/lib/seo/scoring";
 import { getSite } from "@/lib/sites";
-import { RANK_CHECK_LIMIT } from "@/lib/tasks/rank-check";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Keywords" };
 
 function trackedSummary(count: number, lastChecked: Date | null): string {
-  if (count === 0) return "Keywords you save are checked on Google: your position, AI Overviews, and featured snippets.";
+  if (count === 0) return "Keywords you save get your real Google position, clicks, and impressions from Search Console.";
   const noun = count === 1 ? "keyword" : "keywords";
   const checked = lastChecked ? `last checked ${formatDate(lastChecked)}` : "not checked yet";
-  return `${count} ${noun}, ${checked}. Up to ${RANK_CHECK_LIMIT} are checked per run.`;
+  return `${count} ${noun}, ${checked}. Positions, clicks, and impressions cover the last 7 days of Search Console data.`;
+}
+
+/** Explains what rankings need when Search Console isn't linked yet. */
+function RankingsNotice({ googleConnected, settingsHref }: Readonly<{ googleConnected: boolean; settingsHref: string }>): JSX.Element {
+  return (
+    <Callout
+      tone="info"
+      title="Rankings need Search Console"
+      action={
+        <Link href={googleConnected ? settingsHref : "/setup"} className="text-sm text-link hover:underline">
+          {googleConnected ? "Open settings" : "Open setup guide"}
+        </Link>
+      }
+    >
+      {googleConnected
+        ? "Pick this site's Search Console property in Settings to see where you rank for each keyword."
+        : "Connect Google (free) to see your real position, clicks, and impressions for each keyword."}
+    </Callout>
+  );
 }
 
 export default async function KeywordsPage({
   params,
   searchParams,
-}: {
+}: Readonly<{
   params: Promise<{ siteId: string }>;
   searchParams: Promise<{ research?: string }>;
-}): Promise<JSX.Element> {
+}>): Promise<JSX.Element> {
   const [{ siteId }, query] = await Promise.all([params, searchParams]);
   const site = await getSite(siteId);
   const integrations = integrationState();
+  const canCheckRanks = integrations.google && Boolean(site.gscProperty);
 
   const [keywords, recentResearch, selectedResearch, rankJob] = await Promise.all([
     db.keyword.findMany({
@@ -71,6 +89,8 @@ export default async function KeywordsPage({
     null,
   );
   const base = `/sites/${siteId}`;
+  const showBingNotice = !integrations.bing;
+  const showRankNotice = !canCheckRanks && keywords.length > 0;
 
   const rows = keywords.map((k) => {
     const [latest, previous] = k.rankings;
@@ -80,18 +100,20 @@ export default async function KeywordsPage({
       previousPosition: previous?.position ?? null,
       score: scoreKeywordOpportunity({
         searchVolume: k.searchVolume,
-        difficulty: k.difficulty,
         intent: k.intent,
         currentPosition: latest?.position ?? null,
       }),
     };
   });
+  // Without Bing counts or Search Console positions every score is 0: hide those columns instead of showing noise.
+  const hasVolumes = rows.some((k) => k.searchVolume !== null);
+  const hasScores = hasVolumes || rows.some((k) => k.latest?.position != null);
 
   return (
     <>
       <PageHeader
         title="Keywords"
-        description={`Find what people search for in ${marketLabel(site.country)}, then track where you rank, including Google's AI Overviews.`}
+        description={`Find what people search for in ${marketLabel(site.country)}, then track your real Google position from Search Console.`}
         actions={
           keywords.length > 0 ? (
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -108,7 +130,7 @@ export default async function KeywordsPage({
                 action={checkRankings.bind(null, siteId)}
                 successMessage="Ranking check started"
                 pendingLabel="Starting…"
-                disabled={!integrations.dataforseo || rankJob?.status === "RUNNING"}
+                disabled={!canCheckRanks || rankJob?.status === "RUNNING"}
               >
                 <RefreshCw aria-hidden /> Check rankings
               </ActionButton>
@@ -117,18 +139,26 @@ export default async function KeywordsPage({
         }
       />
 
-      {integrations.dataforseo ? null : (
-        <div className="mb-6">
-          <IntegrationNotice service="DataForSEO">Keyword ideas, search volumes, and ranking checks come from DataForSEO.</IntegrationNotice>
+      {showBingNotice || showRankNotice ? (
+        <div className="mb-6 space-y-4">
+          {showBingNotice ? (
+            <IntegrationNotice service="Bing Webmaster Tools">
+              Keyword ideas work without it. Add a free Bing API key to see how many people search for each one.
+            </IntegrationNotice>
+          ) : null}
+          {showRankNotice ? <RankingsNotice googleConnected={integrations.google} settingsHref={`${base}/settings`} /> : null}
         </div>
-      )}
+      ) : null}
 
       <JobProgress job={rankJob} label="Ranking check" />
 
       <Card className="mb-6">
-        <CardHeader title="Find keywords" description="Enter a product, service, or topic. You'll get related searches with monthly volume and difficulty." />
+        <CardHeader
+          title="Find keywords"
+          description="Enter a product, service, or topic. You'll get the searches people really type, with Bing search counts and where you already rank."
+        />
         <CardContent className="space-y-6">
-          <KeywordResearchForm siteId={siteId} disabled={!integrations.dataforseo} />
+          <KeywordResearchForm siteId={siteId} />
 
           {recentResearch.length > 0 ? (
             <div>
@@ -202,12 +232,12 @@ export default async function KeywordsPage({
                   <TR>
                     <TH>Keyword</TH>
                     <TH>Topic</TH>
-                    <TH className="text-right">Score</TH>
-                    <TH className="text-right">Searches / mo</TH>
-                    <TH>Difficulty</TH>
+                    {hasScores ? <TH className="text-right">Score</TH> : null}
+                    {hasVolumes ? <TH className="text-right">Bing searches / mo</TH> : null}
                     <TH>Intent</TH>
                     <TH className="text-right">Your position</TH>
-                    <TH>AI &amp; snippets</TH>
+                    <TH className="text-right">Clicks</TH>
+                    <TH className="text-right">Shown</TH>
                     <TH>
                       <span className="sr-only">Actions</span>
                     </TH>
@@ -225,11 +255,8 @@ export default async function KeywordsPage({
                         ) : null}
                       </TD>
                       <TD className="max-w-[10rem] truncate text-muted-foreground">{k.cluster ?? "—"}</TD>
-                      <TD className="text-right tabular-nums">{k.score}</TD>
-                      <TD className="text-right tabular-nums">{formatNumber(k.searchVolume)}</TD>
-                      <TD>
-                        <DifficultyBadge difficulty={k.difficulty} />
-                      </TD>
+                      {hasScores ? <TD className="text-right tabular-nums">{k.score}</TD> : null}
+                      {hasVolumes ? <TD className="text-right tabular-nums">{formatNumber(k.searchVolume)}</TD> : null}
                       <TD>
                         <IntentBadge intent={k.intent} />
                       </TD>
@@ -240,9 +267,8 @@ export default async function KeywordsPage({
                           <span className="text-muted-foreground">Not checked</span>
                         )}
                       </TD>
-                      <TD>
-                        <SerpFeatures check={k.latest} />
-                      </TD>
+                      <TD className="text-right tabular-nums">{k.latest ? formatNumber(k.latest.clicks) : "—"}</TD>
+                      <TD className="text-right tabular-nums">{k.latest ? formatNumber(k.latest.impressions) : "—"}</TD>
                       <TD>
                         <div className="flex items-center justify-end gap-1">
                           <Link
@@ -272,39 +298,18 @@ export default async function KeywordsPage({
                 </TBody>
               </Table>
               <p className="text-xs text-muted-foreground">
-                <strong className="font-medium">Score</strong> (0-100) combines search volume, difficulty, buying intent, and how close you
-                already are to page 1. Work on the highest scores first.
+                {hasScores ? (
+                  <>
+                    <strong className="font-medium">Score</strong> (0-100) ranks keywords by how worth working on they are; start with
+                    the highest.{" "}
+                  </>
+                ) : null}
+                <strong className="font-medium">Shown</strong> is how often Google showed your site for it in the last 7 days.
               </p>
             </>
           )}
         </CardContent>
       </Card>
     </>
-  );
-}
-
-function SerpFeatures({
-  check,
-}: {
-  check: { hasAiOverview: boolean; citedInAiOverview: boolean; hasFeaturedSnippet: boolean; ownsFeaturedSnippet: boolean } | null;
-}): JSX.Element {
-  if (!check || (!check.hasAiOverview && !check.hasFeaturedSnippet)) {
-    return <span className="text-muted-foreground">—</span>;
-  }
-  return (
-    <div className="flex flex-wrap gap-1">
-      {check.hasAiOverview ? (
-        <Badge variant={check.citedInAiOverview ? "success" : "warning"}>
-          <Bot aria-hidden className="size-3" />
-          {check.citedInAiOverview ? "AI Overview cites you" : "AI Overview, not cited"}
-        </Badge>
-      ) : null}
-      {check.hasFeaturedSnippet ? (
-        <Badge variant={check.ownsFeaturedSnippet ? "success" : "muted"}>
-          <Star aria-hidden className="size-3" />
-          {check.ownsFeaturedSnippet ? "Your snippet" : "Snippet, not yours"}
-        </Badge>
-      ) : null}
-    </div>
   );
 }

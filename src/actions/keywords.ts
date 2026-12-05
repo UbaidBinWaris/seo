@@ -4,28 +4,31 @@ import type { KeywordSource } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { keywordIdeas, type KeywordMetrics } from "@/lib/integrations/dataforseo";
 import { generateStructured } from "@/lib/integrations/openai";
-import { marketFor } from "@/lib/markets";
+import { researchKeywordIdeas } from "@/lib/keyword-research";
 import { fail, ok, toErrorMessage, type ActionResult } from "@/lib/result";
+import { classifyIntent } from "@/lib/seo/intent";
 import { startRankCheck } from "@/lib/tasks/rank-check";
-import { KeywordMetricsSchema, KeywordSeedSchema } from "@/lib/validations";
+import { KeywordMetricsSchema, KeywordSeedSchema, type KeywordMetrics } from "@/lib/validations";
 
 const keywordsPath = (siteId: string): string => `/sites/${siteId}/keywords`;
 
-export async function researchKeywords(siteId: string, seed: string): Promise<ActionResult<{ researchId: string; count: number }>> {
+export async function researchKeywords(
+  siteId: string,
+  seed: string,
+): Promise<ActionResult<{ researchId: string; count: number; notes: string[] }>> {
   const parsed = KeywordSeedSchema.safeParse({ seed });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Enter a topic.");
   try {
     const site = await db.site.findUnique({ where: { id: siteId } });
     if (!site) return fail("Site not found.");
-    const ideas = await keywordIdeas(parsed.data.seed, marketFor(site));
+    const { ideas, notes } = await researchKeywordIdeas(site, parsed.data.seed);
     const research = await db.researchQuery.create({
       data: { siteId, kind: "keyword_ideas", input: parsed.data.seed, results: ideas },
       select: { id: true },
     });
     revalidatePath(keywordsPath(siteId));
-    return ok({ researchId: research.id, count: ideas.length });
+    return ok({ researchId: research.id, count: ideas.length, notes });
   } catch (err) {
     return fail(toErrorMessage(err, "researchKeywords"));
   }
@@ -46,12 +49,8 @@ export async function saveKeywords(
     await db.$transaction(
       parsedItems.data.map((item) => {
         const keyword = item.keyword.toLowerCase();
-        const metrics = {
-          searchVolume: item.searchVolume ?? undefined,
-          difficulty: item.difficulty ?? undefined,
-          cpc: item.cpc ?? undefined,
-          intent: item.intent ?? undefined,
-        };
+        // Keywords added by hand or from Search Console get the same free intent guess as research results.
+        const metrics = { searchVolume: item.searchVolume ?? undefined, intent: item.intent ?? classifyIntent(keyword) ?? undefined };
         return db.keyword.upsert({
           where: { siteId_keyword: { siteId, keyword } },
           create: { siteId, keyword, source: parsedSource.data, ...metrics },
@@ -69,7 +68,7 @@ export async function saveKeywords(
 export async function addKeyword(siteId: string, keyword: string): Promise<ActionResult<{ saved: number }>> {
   const value = keyword.trim();
   if (value.length < 2) return fail("Enter a keyword.");
-  return saveKeywords(siteId, [{ keyword: value, searchVolume: null, difficulty: null, cpc: null, intent: null }], "MANUAL");
+  return saveKeywords(siteId, [{ keyword: value, searchVolume: null, intent: null }], "MANUAL");
 }
 
 export async function deleteKeyword(siteId: string, keywordId: string): Promise<ActionResult<null>> {

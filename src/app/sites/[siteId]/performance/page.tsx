@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { JSX } from "react";
 import { TrackKeywordButton } from "@/components/features/keywords/TrackKeywordButton";
+import { SearchInsights } from "@/components/features/performance/SearchInsights";
 import { Callout, IntegrationNotice } from "@/components/shared/Callout";
 import { ExternalLink } from "@/components/shared/ExternalLink";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -13,6 +14,8 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import {
   getAiReferrals,
+  getPagesOverTime,
+  getQueryPageRows,
   getSearchSummary,
   getTopLandingPages,
   getTopPages,
@@ -25,6 +28,7 @@ import {
 import { db } from "@/lib/db";
 import { integrationState } from "@/lib/integrations/status";
 import { settle, type Settled } from "@/lib/result";
+import { findCannibalization, findDecliningPages } from "@/lib/seo/insights";
 import { findOpportunities } from "@/lib/seo/opportunities";
 import { getSite } from "@/lib/sites";
 import { formatDecimal, formatNumber, formatPercent, percentChange, truncate } from "@/lib/utils";
@@ -59,10 +63,12 @@ export default async function PerformancePage({
   const gsc = integrations.google ? site.gscProperty : null;
   const ga4 = integrations.google ? site.ga4PropertyId : null;
 
-  const [summary, queries, pages, traffic, channels, landing, aiReferrals, tracked] = await Promise.all([
+  const [summary, queries, pages, pagesOverTime, queryPages, traffic, channels, landing, aiReferrals, tracked] = await Promise.all([
     gsc ? settle(getSearchSummary(gsc, days), "performance:summary") : null,
     gsc ? settle(getTopQueries(gsc, days), "performance:queries") : null,
     gsc ? settle(getTopPages(gsc, days), "performance:pages") : null,
+    gsc ? settle(getPagesOverTime(gsc, days), "performance:declining") : null,
+    gsc ? settle(getQueryPageRows(gsc, days), "performance:competing") : null,
     ga4 ? settle(getTrafficSummary(ga4, days), "performance:traffic") : null,
     ga4 ? settle(getTrafficByChannel(ga4, days), "performance:channels") : null,
     ga4 ? settle(getTopLandingPages(ga4, days), "performance:landing") : null,
@@ -71,7 +77,9 @@ export default async function PerformancePage({
   ]);
 
   const trackedSet = new Set(tracked.map((k) => k.keyword));
-  const searchErrors = errorsOf([summary, queries, pages]);
+  const searchErrors = errorsOf([summary, queries, pages, pagesOverTime, queryPages]);
+  const declining = pagesOverTime?.ok ? findDecliningPages(pagesOverTime.value.current, pagesOverTime.value.previous) : null;
+  const competing = queryPages?.ok ? findCannibalization(queryPages.value) : null;
   const trafficErrors = errorsOf([traffic, channels, landing, aiReferrals]);
   const s = summary?.ok ? summary.value : null;
   const t = traffic?.ok ? traffic.value : null;
@@ -266,6 +274,8 @@ export default async function PerformancePage({
               </CardContent>
             </Card>
           </div>
+
+          <SearchInsights days={days} declining={declining} competing={competing} />
         </div>
       ) : null}
 

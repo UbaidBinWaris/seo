@@ -14,6 +14,12 @@ type ActionButtonProps = Omit<ButtonProps, "onClick" | "asChild"> & {
   pendingLabel?: string;
 };
 
+/** Warnings an action returns alongside success, e.g. one data source that didn't answer. */
+export function notesOf(data: unknown): string[] {
+  if (typeof data !== "object" || data === null || !("notes" in data) || !Array.isArray(data.notes)) return [];
+  return data.notes.filter((note): note is string => typeof note === "string");
+}
+
 /** Runs a server action with a pending state and toast feedback, then refreshes the page data. */
 export function ActionButton({
   action,
@@ -34,6 +40,7 @@ export function ActionButton({
         return;
       }
       if (successMessage) toast.success(successMessage);
+      for (const note of notesOf(result.data)) toast.warning(note);
       router.refresh();
     });
   }
