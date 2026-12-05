@@ -27,6 +27,14 @@ export type PickerRow = {
   url?: string | null;
 };
 
+/** Research can return hundreds of keywords: the best ones come first, the long tail waits behind "Show all". */
+const VISIBLE_LIMIT = 50;
+
+const checkboxClass =
+  "size-4 cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+/** A 44px tap area on phones around a 16px checkbox; the negative margin keeps row height unchanged. */
+const checkboxHitArea = "-m-3 inline-flex size-11 cursor-pointer items-center justify-center md:m-0 md:size-auto";
+
 function pathOf(url: string): string {
   try {
     return new URL(url).pathname;
@@ -52,6 +60,7 @@ export function KeywordPickerTable({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
   const saved = useMemo(() => new Set(savedKeywords), [savedKeywords]);
 
   const scored = useMemo(
@@ -65,7 +74,10 @@ export function KeywordPickerTable({
   const hasVolumes = rows.some((row) => row.searchVolume !== null);
   const hasPositions = rows.some((row) => row.yourPosition != null);
   const hasScores = hasVolumes || hasPositions;
-  const selectable = scored.filter((row) => !saved.has(row.keyword.toLowerCase()));
+  const visible = showAll ? scored : scored.slice(0, VISIBLE_LIMIT);
+  const hiddenCount = scored.length - visible.length;
+  // "Select all" means all rows you can see: never silently pick keywords hidden behind "Show all".
+  const selectable = visible.filter((row) => !saved.has(row.keyword.toLowerCase()));
   const allSelected = selectable.length > 0 && selectable.every((row) => selected.has(row.keyword));
 
   function toggle(keyword: string): void {
@@ -103,7 +115,8 @@ export function KeywordPickerTable({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      {/* Stays in reach while ticking rows further down. 109px = the phone header (56) + section tabs (52) + border. */}
+      <div className="sticky top-[109px] z-10 -mx-6 flex flex-col gap-2 bg-card/90 px-6 py-2 backdrop-blur sm:flex-row sm:items-center sm:justify-between md:top-0">
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {selected.size > 0
             ? `${selected.size} selected`
@@ -118,14 +131,16 @@ export function KeywordPickerTable({
         <THead>
           <TR>
             <TH className="w-10">
-              <input
-                type="checkbox"
-                aria-label="Select all keywords"
-                checked={allSelected}
-                onChange={toggleAll}
-                disabled={selectable.length === 0}
-                className="size-4 accent-[hsl(var(--primary))]"
-              />
+              <label className={checkboxHitArea}>
+                <input
+                  type="checkbox"
+                  aria-label={hiddenCount > 0 ? "Select all shown keywords" : "Select all keywords"}
+                  checked={allSelected}
+                  onChange={toggleAll}
+                  disabled={selectable.length === 0}
+                  className={checkboxClass}
+                />
+              </label>
             </TH>
             <TH>Keyword</TH>
             {hasScores ? <TH className="text-right">Score</TH> : null}
@@ -136,20 +151,22 @@ export function KeywordPickerTable({
           </TR>
         </THead>
         <TBody>
-          {scored.map((row) => {
+          {visible.map((row) => {
             const isSaved = saved.has(row.keyword.toLowerCase());
             const checkboxId = `pick-${row.keyword}`;
             return (
               <TR key={row.keyword}>
                 <TD>
                   {isSaved ? null : (
-                    <input
-                      id={checkboxId}
-                      type="checkbox"
-                      checked={selected.has(row.keyword)}
-                      onChange={() => toggle(row.keyword)}
-                      className="size-4 accent-[hsl(var(--primary))]"
-                    />
+                    <label className={checkboxHitArea}>
+                      <input
+                        id={checkboxId}
+                        type="checkbox"
+                        checked={selected.has(row.keyword)}
+                        onChange={() => toggle(row.keyword)}
+                        className={checkboxClass}
+                      />
+                    </label>
                   )}
                 </TD>
                 <TD className="max-w-xs">
@@ -190,6 +207,11 @@ export function KeywordPickerTable({
           })}
         </TBody>
       </Table>
+      {hiddenCount > 0 ? (
+        <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll(true)}>
+          Show all {formatNumber(scored.length)} keywords
+        </Button>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         <strong className="font-medium">Popular</strong> means Google suggests it as soon as someone types the topic: one of its
         most-searched forms. Bing counts are real but small (Bing sees roughly a tenth of Google&apos;s searches), so use them to

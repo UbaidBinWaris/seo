@@ -153,7 +153,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ siteI
             description="Searches where a better page or title could bring many more clicks."
             actions={
               gsc ? (
-                <Link href={`${base}/performance`} className="inline-flex min-h-11 items-center gap-1 text-sm text-link hover:underline md:min-h-0">
+                <Link href={`${base}/performance`} className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm text-link hover:underline md:min-h-0">
                   See all <ArrowRight aria-hidden className="size-4" />
                 </Link>
               ) : undefined
@@ -187,7 +187,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ siteI
             title="Site health"
             description={lastAudit ? `Last audit ${formatDate(lastAudit.createdAt)}, ${lastAudit.auditPages.length} pages.` : "Run an audit to find technical problems."}
             actions={
-              <Link href={`${base}/audit`} className="inline-flex min-h-11 items-center gap-1 text-sm text-link hover:underline md:min-h-0">
+              <Link href={`${base}/audit`} className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm text-link hover:underline md:min-h-0">
                 Open audit <ArrowRight aria-hidden className="size-4" />
               </Link>
             }
@@ -197,15 +197,15 @@ export default async function OverviewPage({ params }: { params: Promise<{ siteI
               <dl className="grid grid-cols-3 gap-4 text-center">
                 <div className="rounded-md border border-border p-4">
                   <dt className="text-xs text-muted-foreground">Errors</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular-nums text-danger">{auditCounts.error}</dd>
+                  <dd className="mt-1 font-display text-2xl font-semibold text-danger">{auditCounts.error}</dd>
                 </div>
                 <div className="rounded-md border border-border p-4">
                   <dt className="text-xs text-muted-foreground">Warnings</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular-nums text-warning">{auditCounts.warning}</dd>
+                  <dd className="mt-1 font-display text-2xl font-semibold text-warning">{auditCounts.warning}</dd>
                 </div>
                 <div className="rounded-md border border-border p-4">
                   <dt className="text-xs text-muted-foreground">Tips</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular-nums">{auditCounts.info}</dd>
+                  <dd className="mt-1 font-display text-2xl font-semibold">{auditCounts.info}</dd>
                 </div>
               </dl>
             ) : (

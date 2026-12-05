@@ -47,7 +47,7 @@ export function RewriteForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate aria-busy={isSubmitting}>
       <fieldset disabled={disabled || isSubmitting} className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Field id="url" label="Page to rewrite" error={errors.url?.message} hint={`A page on ${domain}. Leave empty if you paste the text below.`}>
             <Input type="url" placeholder={`https://${domain}/your-page`} {...fieldAria("url", errors.url?.message, true)} {...register("url")} />
           </Field>
@@ -66,11 +66,15 @@ export function RewriteForm({
             <Input {...fieldAria("notes", errors.notes?.message, true)} {...register("notes")} />
           </Field>
         </div>
-        <details className="rounded-md border border-border p-4">
-          <summary className="disclosure cursor-pointer text-sm font-medium">Paste the text instead (for pages the tool can&apos;t open)</summary>
-          <Field id="pastedText" label="Page text" error={errors.pastedText?.message} className="mt-4">
-            <Textarea rows={8} {...fieldAria("pastedText", errors.pastedText?.message)} {...register("pastedText")} />
-          </Field>
+        <details className="rounded-md border border-border">
+          <summary className="disclosure flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            Paste the text instead (for pages the tool can&apos;t open)
+          </summary>
+          <div className="border-t border-border p-4">
+            <Field id="pastedText" label="Page text" error={errors.pastedText?.message}>
+              <Textarea rows={8} {...fieldAria("pastedText", errors.pastedText?.message)} {...register("pastedText")} />
+            </Field>
+          </div>
         </details>
       </fieldset>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">

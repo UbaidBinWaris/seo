@@ -3,31 +3,43 @@
 @tailwind utilities;
 
 @layer base {
-  /* Dark-first theme. All colors are HSL channels so Tailwind can apply opacity (bg-primary/10). */
+  /*
+   * "Midnight Aurora": navy night, starlight text, an indigo-to-cyan aurora used only to mark where you are
+   * (active nav, progress, the glow behind page titles). Buttons stay solid indigo: white text on the cyan end
+   * of the gradient would fail contrast. All colors are HSL channels so Tailwind can apply opacity (bg-primary/10).
+   */
   :root {
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 6%;
-    --card-foreground: 0 0% 98%;
-    --border: 0 0% 14%;
-    --input: 0 0% 18%;
-    --ring: 221 83% 53%;
-    --primary: 221 83% 53%;
+    --background: 225 46% 5%; /* #070A13 night */
+    --foreground: 225 33% 93%; /* #E7EAF3 starlight */
+    --card: 225 45% 9%; /* #0C1120 deep */
+    --card-top: 226 40% 11.5%; /* lighter top edge of raised panels */
+    --card-foreground: 225 33% 93%;
+    --sidebar: 226 47% 6%;
+    --field: 226 46% 6.5%; /* inputs sit a step below the card they're on */
+    --border: 223 34% 16%; /* #1B2337 hairline */
+    --input: 222 18% 45%; /* #5E6A87: field edges ≥ 3:1 on every surface (WCAG 1.4.11) */
+    --ring: 234 89% 74%; /* #818CF8 */
+    --primary: 239 80% 62%; /* #5153EC, white text 5.5:1 */
+    --primary-hover: 239 82% 65%; /* white text 4.8:1 */
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 64%;
-    --accent: 0 0% 13%;
-    --accent-foreground: 0 0% 98%;
+    --secondary: 224 40% 11%;
+    --secondary-foreground: 225 33% 93%;
+    --muted: 224 36% 13%;
+    --muted-foreground: 222 16% 62%; /* ≥ 5.4:1 on every surface, glow included */
+    --accent: 224 42% 14%;
+    --accent-foreground: 225 33% 93%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    /* Text-safe status colors (≥ 4.5:1 on --background) */
-    --success: 152 60% 52%;
-    --warning: 38 92% 60%;
+    /* Text-safe status colors (≥ 4.5:1 on --background and --card) */
+    --success: 158 64% 52%;
+    --warning: 43 96% 58%;
     --danger: 0 91% 71%;
-    --link: 213 94% 68%;
-    --radius: 0.5rem;
+    --link: 218 100% 77%;
+    /* The aurora itself: decoration only, never text */
+    --aurora-1: 239 84% 67%; /* indigo */
+    --aurora-2: 188 86% 53%; /* cyan */
+    --aurora-3: 258 90% 66%; /* violet */
+    --radius: 0.75rem;
     color-scheme: dark;
   }
 
@@ -35,9 +47,98 @@
     @apply border-border;
   }
 
+  html {
+    scrollbar-color: hsl(var(--input)) transparent;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
   }
+
+  ::selection {
+    background: hsl(var(--aurora-1) / 0.35);
+  }
+}
+
+@layer components {
+  /* Raised panel: depth from a lighter top edge, not a grey drop shadow. */
+  .surface {
+    background-image: linear-gradient(180deg, hsl(var(--card-top)) 0%, hsl(var(--card)) 9rem);
+    box-shadow:
+      inset 0 1px 0 0 hsl(0 0% 100% / 0.045),
+      0 16px 40px -24px hsl(230 70% 2% / 0.9);
+  }
+
+  /*
+   * The aurora: a still glow above the page title with a faint horizon line. The parent needs `relative isolate`
+   * so the glow sits behind the content but above the page background. Radial gradients, not blur filters:
+   * nothing paints outside the box, so phones never scroll sideways.
+   */
+  .aurora {
+    --aurora-strength: 1;
+    pointer-events: none;
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: -1;
+    height: 28rem;
+    background:
+      radial-gradient(60% 70% at 15% -12%, hsl(var(--aurora-1) / calc(0.26 * var(--aurora-strength))), transparent 70%),
+      radial-gradient(45% 55% at 60% -20%, hsl(var(--aurora-2) / calc(0.17 * var(--aurora-strength))), transparent 72%),
+      radial-gradient(35% 45% at 95% -10%, hsl(var(--aurora-3) / calc(0.13 * var(--aurora-strength))), transparent 70%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+    mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  }
+  /*
+   * Full-screen version for the login and 404 screens: the glow gathers behind the centered mark.
+   * Narrow screens get fixed widths, so a portrait phone sees a wide aurora, not a narrow spotlight; from 56rem the
+   * ellipses scale with the screen. Not max(40%, 22rem): Chromium rejects math functions as gradient sizes, and with
+   * var() in the same declaration the whole background silently computes to `none` instead of falling back.
+   */
+  .aurora-full {
+    height: 100%;
+    background:
+      radial-gradient(22rem 32% at 38% 30%, hsl(var(--aurora-1) / 0.22), transparent 70%),
+      radial-gradient(18rem 28% at 62% 24%, hsl(var(--aurora-2) / 0.14), transparent 72%),
+      radial-gradient(16rem 26% at 50% 42%, hsl(var(--aurora-3) / 0.1), transparent 70%),
+      radial-gradient(28rem 50% at 50% -10%, hsl(var(--aurora-1) / 0.18), transparent 70%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+    mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  }
+  @media (min-width: 56rem) {
+    .aurora-full {
+      background:
+        radial-gradient(40% 32% at 38% 30%, hsl(var(--aurora-1) / 0.22), transparent 70%),
+        radial-gradient(34% 28% at 62% 24%, hsl(var(--aurora-2) / 0.14), transparent 72%),
+        radial-gradient(30% 26% at 50% 42%, hsl(var(--aurora-3) / 0.1), transparent 70%),
+        radial-gradient(60% 50% at 50% -10%, hsl(var(--aurora-1) / 0.18), transparent 70%);
+    }
+  }
+  .aurora::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, hsl(var(--aurora-1) / 0.6) 30%, hsl(var(--aurora-2) / 0.5) 65%, transparent);
+  }
+}
+
+/* Toasts in the same palette. `html` raises specificity above the styles Sonner injects at runtime. */
+html [data-sonner-toaster][data-sonner-theme="dark"] {
+  --normal-bg: hsl(var(--card));
+  --normal-border: hsl(var(--border));
+  --normal-text: hsl(var(--foreground));
+  --success-bg: hsl(160 55% 7%);
+  --success-border: hsl(160 45% 18%);
+  --success-text: hsl(var(--success));
+  --info-bg: hsl(225 50% 10%);
+  --info-border: hsl(225 45% 24%);
+  --info-text: hsl(var(--link));
+  --warning-bg: hsl(40 60% 7%);
+  --warning-border: hsl(40 55% 20%);
+  --warning-text: hsl(var(--warning));
+  --error-bg: hsl(0 55% 8%);
+  --error-border: hsl(0 50% 22%);
+  --error-text: hsl(var(--danger));
 }
 
 /* Rendered draft preview (no typography plugin: a few rules cover model-written Markdown). */

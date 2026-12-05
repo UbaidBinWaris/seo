@@ -62,7 +62,7 @@ export default async function CompetitorsPage({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
         <CompetitorList siteId={siteId} competitors={competitors} selectedId={selected?.id ?? null} view={view} />
         <SuggestionsCard
           siteId={siteId}
@@ -84,6 +84,7 @@ export default async function CompetitorsPage({
           />
         ) : (
           <EmptyState
+            level={2}
             icon={UsersRound}
             title="Add a competitor to compare"
             description="Once you add one, you can read their site to see which searches they target and which ones you're missing."

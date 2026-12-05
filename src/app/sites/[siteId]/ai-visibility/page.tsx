@@ -113,10 +113,11 @@ export default async function AiVisibilityPage({ params }: Readonly<{ params: Pr
           <StatCard label="Answers linking to your site" value={formatPercent(summary.citationRate, 0)} hint="Cited as a source" />
           <StatCard
             label="Most-mentioned competitor"
+            kind="text"
             value={topCompetitor ? topCompetitor[0] : "—"}
             hint={topCompetitor ? `In ${topCompetitor[1].length} answers` : competitorCount === 0 ? "Add competitors to compare" : "None mentioned"}
           />
-          <StatCard label="Last checked" value={formatDateTime(lastRun.createdAt)} hint="Run again after publishing changes" />
+          <StatCard label="Last checked" kind="text" value={formatDateTime(lastRun.createdAt)} hint="Run again after publishing changes" />
         </div>
       ) : null}
 

@@ -46,7 +46,7 @@ export function JobProgress({ job, label }: { job: JobView | null; label: string
 
   const percent = job.total > 0 ? Math.min(100, Math.round((job.progress / job.total) * 100)) : 0;
   return (
-    <div className="mb-6 rounded-lg border border-border bg-card p-4" aria-live="polite">
+    <div className="surface mb-6 rounded-lg border border-border bg-card p-4" aria-live="polite">
       <div className="flex items-center justify-between text-sm">
         <span className="font-medium">{label} running…</span>
         <span className="tabular-nums text-muted-foreground">
@@ -61,7 +61,10 @@ export function JobProgress({ job, label }: { job: JobView | null; label: string
         aria-valuenow={job.progress}
         className="mt-3 h-2 overflow-hidden rounded-full bg-muted"
       >
-        <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${percent}%` }} />
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-aurora-1 to-aurora-2 transition-[width] duration-200"
+          style={{ width: `${percent}%` }}
+        />
       </div>
       <p className="mt-2 text-xs text-muted-foreground">You can leave this page; it keeps running in the background.</p>
     </div>

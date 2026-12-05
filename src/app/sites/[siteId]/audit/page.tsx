@@ -109,6 +109,7 @@ export default async function AuditPageView({
       ) : (
         <Card>
           <EmptyState
+            level={2}
             icon={ScanSearch}
             title="No audit yet"
             description="The audit reads your pages like Google and AI crawlers do. It takes 1-3 minutes and is free."

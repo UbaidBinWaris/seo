@@ -74,8 +74,8 @@ export function SiteForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-8" noValidate>
       <fieldset className="space-y-4">
-        <legend className="text-sm font-medium">Website</legend>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <legend className="text-base font-semibold">Website</legend>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Field id="domain" label="Website address" error={errors.domain?.message} hint="For example: example.com">
             <Input placeholder="example.com" autoComplete="url" {...fieldAria("domain", errors.domain?.message, true)} {...register("domain")} />
           </Field>
@@ -103,10 +103,12 @@ export function SiteForm({
         </div>
       </fieldset>
 
+      <hr className="border-border" />
+
       <fieldset className="space-y-4">
-        <legend className="text-sm font-medium">Brand</legend>
-        <p className="text-sm text-muted-foreground">Used to spot when AI assistants mention you, and to brief the content writer.</p>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <legend className="text-base font-semibold">Brand</legend>
+        <p className="!mt-1 text-sm text-muted-foreground">Used to spot when AI assistants mention you, and to brief the content writer.</p>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Field id="brandName" label="Brand or business name" error={errors.brandName?.message}>
             <Input placeholder="Acme Bakery" {...fieldAria("brandName", errors.brandName?.message)} {...register("brandName")} />
           </Field>
@@ -124,9 +126,11 @@ export function SiteForm({
         </Field>
       </fieldset>
 
+      <hr className="border-border" />
+
       <fieldset className="space-y-4">
-        <legend className="text-sm font-medium">Google connections (optional)</legend>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <legend className="text-base font-semibold">Google connections (optional)</legend>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Field id="gscProperty" label="Search Console property" error={errors.gscProperty?.message} hint={accessHint}>
             <Input
               list="gsc-properties"

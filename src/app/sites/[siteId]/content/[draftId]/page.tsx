@@ -198,11 +198,12 @@ export default async function DraftPage({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader title="Delete draft" level={2} />
+          <Card className="border-destructive/40">
+            <CardHeader title="Delete draft" />
             <CardContent>
               <ConfirmActionButton
                 variant="outline"
+                className="border-destructive/40 text-danger hover:text-danger"
                 title="Delete this draft?"
                 description="This can't be undone. Your live website isn't affected."
                 confirmLabel="Delete draft"

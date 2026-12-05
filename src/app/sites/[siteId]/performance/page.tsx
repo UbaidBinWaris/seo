@@ -1,15 +1,17 @@
-import { Sparkles } from "lucide-react";
+import { ChartLine, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { JSX } from "react";
 import { TrackKeywordButton } from "@/components/features/keywords/TrackKeywordButton";
 import { SearchInsights } from "@/components/features/performance/SearchInsights";
-import { Callout, IntegrationNotice } from "@/components/shared/Callout";
+import { Callout } from "@/components/shared/Callout";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ExternalLink } from "@/components/shared/ExternalLink";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SegmentedLinks } from "@/components/shared/SegmentedLinks";
 import { StatCard } from "@/components/shared/StatCard";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import {
@@ -96,17 +98,30 @@ export default async function PerformancePage({
         title="Performance"
         description="How people find your site on Google and what they do once they arrive."
         actions={
-          <SegmentedLinks
-            label="Date range"
-            options={RANGE_OPTIONS.map((d) => ({ href: `${base}/performance?days=${d}`, label: `${d} days`, active: d === days }))}
-          />
+          // A date range only means something once there is data to filter.
+          integrations.google ? (
+            <SegmentedLinks
+              label="Date range"
+              options={RANGE_OPTIONS.map((d) => ({ href: `${base}/performance?days=${d}`, label: `${d} days`, active: d === days }))}
+            />
+          ) : undefined
         }
       />
 
       {integrations.google ? null : (
-        <div className="mb-6">
-          <IntegrationNotice service="Google">Add a Google service account to see Search Console and Analytics data.</IntegrationNotice>
-        </div>
+        <Card>
+          <EmptyState
+            level={2}
+            icon={ChartLine}
+            title="Connect Google to see your traffic"
+            description="Add a free Google service account to see your searches, clicks, and rankings from Search Console, and your visits from Google Analytics."
+            action={
+              <Button asChild>
+                <Link href="/setup">Open setup guide</Link>
+              </Button>
+            }
+          />
+        </Card>
       )}
 
       {/* ─── Google Search ─────────────────────────────────────────── */}
@@ -116,9 +131,9 @@ export default async function PerformancePage({
           title="Search Console isn't linked to this site"
           className="mb-6"
           action={
-            <Link href={`${base}/settings`} className="text-sm text-link hover:underline">
-              Open settings
-            </Link>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`${base}/settings`}>Open settings</Link>
+            </Button>
           }
         >
           Pick your Search Console property in Settings to see searches, clicks, and rankings.
@@ -286,9 +301,9 @@ export default async function PerformancePage({
             tone="info"
             title="Google Analytics isn't linked to this site"
             action={
-              <Link href={`${base}/settings`} className="text-sm text-link hover:underline">
-                Open settings
-              </Link>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`${base}/settings`}>Open settings</Link>
+              </Button>
             }
           >
             Add your GA4 property ID in Settings to see visits, engagement, and traffic from AI assistants.

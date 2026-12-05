@@ -27,7 +27,7 @@ export function Callout({
   return (
     <div
       role={role}
-      className={cn("flex flex-col gap-3 rounded-lg border p-4 text-sm sm:flex-row sm:items-center sm:justify-between", box, className)}
+      className={cn("flex flex-col gap-3 rounded-md border p-4 text-sm sm:flex-row sm:items-center sm:justify-between", box, className)}
     >
       <div className="flex items-start gap-3">
         <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", iconClass)} />
@@ -46,7 +46,7 @@ export function IntegrationNotice({ service, children }: { service: string; chil
   return (
     <div
       role="status"
-      className="flex flex-col gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 rounded-md border border-warning/30 bg-warning/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex items-start gap-3">
         <Plug aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />

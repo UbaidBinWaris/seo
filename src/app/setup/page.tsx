@@ -6,7 +6,6 @@ import { Callout } from "@/components/shared/Callout";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { ExternalLink } from "@/components/shared/ExternalLink";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { StatCard } from "@/components/shared/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { googleConnection } from "@/lib/integrations/google";
@@ -193,7 +192,7 @@ export default async function SetupPage(): Promise<JSX.Element> {
 
   return (
     <>
-      <AppHeader />
+      <AppHeader current="setup" />
       <main id="main" className="mx-auto max-w-4xl px-4 py-8 md:px-8">
         <PageHeader
           title="Setup"
@@ -261,13 +260,16 @@ export default async function SetupPage(): Promise<JSX.Element> {
             />
             <CardContent>
               {usage.ok ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <StatCard
-                    label="OpenAI tokens"
-                    value={formatNumber(usage.value.openaiInputTokens + usage.value.openaiOutputTokens, { compact: true })}
-                    hint={`${formatNumber(usage.value.openaiCalls)} requests · see platform.openai.com/usage for cost`}
-                  />
-                </div>
+                // A flat inset tile, not a StatCard: a raised panel inside a raised card reads as two layers of chrome.
+                <dl className="rounded-md border border-border bg-field/60 p-4">
+                  <dt className="text-sm font-medium text-muted-foreground">OpenAI tokens</dt>
+                  <dd className="mt-2 font-display text-3xl font-semibold tracking-tight">
+                    {formatNumber(usage.value.openaiInputTokens + usage.value.openaiOutputTokens, { compact: true })}
+                  </dd>
+                  <dd className="mt-1 text-xs text-muted-foreground">
+                    {formatNumber(usage.value.openaiCalls)} request{usage.value.openaiCalls === 1 ? "" : "s"}
+                  </dd>
+                </dl>
               ) : (
                 <Callout tone="danger">{usage.error}</Callout>
               )}

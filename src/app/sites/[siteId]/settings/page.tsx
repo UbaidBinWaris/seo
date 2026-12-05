@@ -69,7 +69,7 @@ export default async function SettingsPage({ params }: Readonly<{ params: Promis
             actions={
               <Link
                 href={`/sites/${siteId}/competitors`}
-                className="inline-flex min-h-11 items-center gap-1 text-sm text-link hover:underline md:min-h-0"
+                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm text-link hover:underline md:min-h-0"
               >
                 Manage competitors <ArrowRight aria-hidden className="size-4" />
               </Link>

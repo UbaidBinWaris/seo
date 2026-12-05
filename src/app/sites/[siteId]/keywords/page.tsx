@@ -13,6 +13,7 @@ import { JobProgress } from "@/components/shared/JobProgress";
 import { IntentBadge } from "@/components/shared/KeywordBadges";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PositionCell } from "@/components/shared/PositionCell";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { db } from "@/lib/db";
@@ -40,9 +41,9 @@ function RankingsNotice({ googleConnected, settingsHref }: Readonly<{ googleConn
       tone="info"
       title="Rankings need Search Console"
       action={
-        <Link href={googleConnected ? settingsHref : "/setup"} className="text-sm text-link hover:underline">
-          {googleConnected ? "Open settings" : "Open setup guide"}
-        </Link>
+        <Button asChild variant="outline" size="sm">
+          <Link href={googleConnected ? settingsHref : "/setup"}>{googleConnected ? "Open settings" : "Open setup guide"}</Link>
+        </Button>
       }
     >
       {googleConnected

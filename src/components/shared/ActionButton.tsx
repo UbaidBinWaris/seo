@@ -70,6 +70,7 @@ export function ConfirmActionButton({
   children,
   variant = "outline",
   size = "sm",
+  className,
   "aria-label": ariaLabel,
 }: {
   action: () => Promise<ActionResult<unknown>>;
@@ -81,6 +82,8 @@ export function ConfirmActionButton({
   children: ReactNode;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
+  /** Extra classes for the trigger, e.g. a red outline for a quieter destructive action */
+  className?: string;
   "aria-label"?: string;
 }): JSX.Element {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -109,6 +112,7 @@ export function ConfirmActionButton({
         type="button"
         variant={variant}
         size={size}
+        className={className}
         aria-haspopup="dialog"
         aria-label={ariaLabel}
         onClick={() => dialogRef.current?.showModal()}
@@ -119,9 +123,9 @@ export function ConfirmActionButton({
         ref={dialogRef}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-card p-6 text-foreground backdrop:bg-black/70"
+        className="surface m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-card p-6 text-foreground backdrop:bg-[hsl(225_46%_3%/0.75)] backdrop:backdrop-blur-sm"
       >
-        <h2 id={titleId} className="text-base font-semibold">
+        <h2 id={titleId} className="text-lg font-semibold">
           {title}
         </h2>
         <p id={descriptionId} className="mt-2 text-sm text-muted-foreground">

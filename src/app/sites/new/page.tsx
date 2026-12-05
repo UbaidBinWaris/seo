@@ -15,7 +15,7 @@ export default async function NewSitePage(): Promise<JSX.Element> {
 
   return (
     <>
-      <AppHeader />
+      <AppHeader current="sites" />
       <main id="main" className="mx-auto max-w-3xl px-4 py-8 md:px-8">
         <PageHeader title="Add a website" description="You can change any of this later in Settings. Only the address and brand name are required." />
         <Card>
