@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobType {
+  AUDIT
+  RANK_CHECK
+  AI_VISIBILITY
+}
+
+enum JobStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum DraftStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum KeywordSource {
+  MANUAL
+  RESEARCH
+  SEARCH_CONSOLE
+  COMPETITOR
+}
+
+/// A website you manage. Everything else hangs off a site.
+model Site {
+  id            String   @id @default(cuid())
+  name          String
+  /// Bare host, e.g. "example.com" (no protocol, no "www.")
+  domain        String   @unique
+  /// How people and AI assistants name the business; used to detect mentions.
+  brandName     String
+  brandAliases  String[] @default([])
+  /// One or two sentences on what the business does and for whom. Fed to AI prompts.
+  description   String?
+  /// ISO 3166-1 alpha-2 market, e.g. "US". Maps to DataForSEO location codes.
+  country       String   @default("US")
+  languageCode  String   @default("en")
+  /// Search Console property, e.g. "sc-domain:example.com" or "https://example.com/"
+  gscProperty   String?
+  /// GA4 numeric property id, e.g. "123456789"
+  ga4PropertyId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  competitors Competitor[]
+  keywords    Keyword[]
+  jobs        Job[]
+  drafts      ContentDraft[]
+  aiPrompts   AiPrompt[]
+  research    ResearchQuery[]
+}
+
+model Competitor {
+  id        String   @id @default(cuid())
+  siteId    String
+  domain    String
+  createdAt DateTime @default(now())
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, domain])
+}
+
+/// A keyword you track for a site.
+model Keyword {
+  id           String        @id @default(cuid())
+  siteId       String
+  keyword      String
+  searchVolume Int?
+  /// 0-100, DataForSEO keyword difficulty
+  difficulty   Int?
+  cpc          Float?
+  /// informational | navigational | commercial | transactional
+  intent       String?
+  /// Topic group assigned by AI clustering
+  cluster      String?
+  source       KeywordSource @default(MANUAL)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  site     Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  rankings RankCheck[]
+
+  @@unique([siteId, keyword])
+}
+
+/// One Google check of one keyword: classic position plus answer-engine features.
+model RankCheck {
+  id                  String   @id @default(cuid())
+  keywordId           String
+  jobId               String?
+  /// null = not found within the checked depth
+  position            Int?
+  url                 String?
+  hasAiOverview       Boolean  @default(false)
+  citedInAiOverview   Boolean  @default(false)
+  hasFeaturedSnippet  Boolean  @default(false)
+  ownsFeaturedSnippet Boolean  @default(false)
+  checkedAt           DateTime @default(now())
+
+  keyword Keyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  job     Job?    @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([keywordId, checkedAt])
+}
+
+/// A long-running task (audit, rank check, AI visibility run) with progress.
+model Job {
+  id         String    @id @default(cuid())
+  siteId     String
+  type       JobType
+  status     JobStatus @default(RUNNING)
+  progress   Int       @default(0)
+  total      Int       @default(0)
+  error      String?
+  /// Job-level findings, e.g. robots.txt / sitemap / PageSpeed results for audits
+  meta       Json?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  site       Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  auditPages AuditPage[]
+  rankChecks RankCheck[]
+  aiChecks   AiCheck[]
+
+  @@index([siteId, type, createdAt])
+}
+
+model AuditPage {
+  id               String   @id @default(cuid())
+  jobId            String
+  url              String
+  statusCode       Int
+  title            String?
+  metaDescription  String?
+  h1Count          Int      @default(0)
+  wordCount        Int      @default(0)
+  canonical        String?
+  schemaTypes      String[] @default([])
+  imagesMissingAlt Int      @default(0)
+  /// AuditIssue[]: { code, severity, message }
+  issues           Json
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+/// An AI rewrite of a page. Never published automatically.
+model ContentDraft {
+  id                String      @id @default(cuid())
+  siteId            String
+  url               String?
+  targetKeyword     String
+  secondaryKeywords String[]    @default([])
+  status            DraftStatus @default(DRAFT)
+  originalTitle     String?
+  originalText      String
+  metaTitle         String
+  metaDescription   String
+  h1                String
+  /// Markdown
+  body              String
+  /// { question, answer }[]
+  faq               Json
+  /// JSON-LD (FAQPage) ready to paste into a <script type="application/ld+json">
+  jsonLd            String
+  changeSummary     String[]    @default([])
+  model             String
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, createdAt])
+}
+
+/// A question your customers might ask an AI assistant.
+model AiPrompt {
+  id        String   @id @default(cuid())
+  siteId    String
+  prompt    String
+  createdAt DateTime @default(now())
+
+  site   Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  checks AiCheck[]
+
+  @@unique([siteId, prompt])
+}
+
+/// One sampled AI answer to one prompt, and whether it mentioned/cited you.
+model AiCheck {
+  id                   String   @id @default(cuid())
+  promptId             String
+  jobId                String?
+  engine               String
+  model                String
+  brandMentioned       Boolean
+  siteCited            Boolean
+  competitorsMentioned String[] @default([])
+  citedUrls            String[] @default([])
+  answer               String
+  checkedAt            DateTime @default(now())
+
+  prompt AiPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  job    Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([promptId, checkedAt])
+}
+
+/// Cached paid research results so the same lookup is never paid for twice by accident.
+model ResearchQuery {
+  id        String   @id @default(cuid())
+  siteId    String
+  /// keyword_ideas | competitor_keywords | keyword_gap | competitor_discovery
+  kind      String
+  input     String
+  results   Json
+  createdAt DateTime @default(now())
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, kind, createdAt])
+}
+
+/// Spend tracking for pay-as-you-go APIs.
+model ApiUsage {
+  id           String   @id @default(cuid())
+  provider     String
+  operation    String
+  costUsd      Float    @default(0)
+  inputTokens  Int?
+  outputTokens Int?
+  createdAt    DateTime @default(now())
+
+  @@index([provider, createdAt])
+}

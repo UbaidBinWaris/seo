@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Dark-first theme. All colors are HSL channels so Tailwind can apply opacity (bg-primary/10). */
+  :root {
+    --background: 0 0% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 6%;
+    --card-foreground: 0 0% 98%;
+    --border: 0 0% 14%;
+    --input: 0 0% 18%;
+    --ring: 221 83% 53%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 13%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    /* Text-safe status colors (≥ 4.5:1 on --background) */
+    --success: 152 60% 52%;
+    --warning: 38 92% 60%;
+    --danger: 0 91% 71%;
+    --link: 213 94% 68%;
+    --radius: 0.5rem;
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* Rendered draft preview (no typography plugin: a few rules cover model-written Markdown). */
+@layer components {
+  .draft-prose {
+    @apply max-w-prose text-sm leading-relaxed;
+  }
+  .draft-prose > * + * {
+    @apply mt-4;
+  }
+  .draft-prose h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+  .draft-prose h2 {
+    @apply mt-8 text-xl font-semibold;
+  }
+  .draft-prose h3 {
+    @apply mt-6 text-base font-medium;
+  }
+  .draft-prose ul {
+    @apply list-disc space-y-1 pl-6;
+  }
+  .draft-prose ol {
+    @apply list-decimal space-y-1 pl-6;
+  }
+  .draft-prose a {
+    @apply text-link underline underline-offset-4;
+  }
+  .draft-prose strong {
+    @apply font-semibold;
+  }
+  .draft-prose blockquote {
+    @apply border-l-2 border-border pl-4 text-muted-foreground;
+  }
+  .draft-prose table {
+    @apply block w-full overflow-x-auto text-left;
+  }
+  .draft-prose th,
+  .draft-prose td {
+    @apply border border-border px-3 py-2;
+  }
+  .draft-prose code {
+    @apply rounded bg-muted px-1 py-0.5 text-xs;
+  }
+}
+
+/* <details> rows: a chevron that turns when open, so it's clear they expand. */
+@layer components {
+  summary.disclosure {
+    list-style: none;
+  }
+  summary.disclosure::-webkit-details-marker {
+    display: none;
+  }
+  summary.disclosure::before {
+    content: "";
+    display: inline-block;
+    flex-shrink: 0;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-right: 0.75rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    opacity: 0.7;
+    transform: rotate(-45deg);
+    transition: transform 150ms ease-out;
+  }
+  details[open] > summary.disclosure::before {
+    transform: rotate(45deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    summary.disclosure::before {
+      transition: none;
+    }
+  }
+}
